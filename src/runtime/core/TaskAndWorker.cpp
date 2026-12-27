@@ -163,7 +163,7 @@ void TaskContext::Initialize(uint32_t Id, uint8_t TaskPriority, uint8_t NumaNode
 #else
     // System V AMD64 ABI frame: 16B MXCSR/x87 + 48B GPRs + 8B return address = 72B
     uint8_t* FrameBase =
-        reinterpret_cast<uint8_t*>(this->StackBase - 72ULL); // Initial top-of-stack register frame pointer for new TaskContext
+        reinterpret_cast<uint8_t*>(this->StackBase - 80ULL); // Initial top-of-stack register frame pointer for new TaskContext
 
     volatile uint64_t* FrameWords =
         reinterpret_cast<volatile uint64_t*>(FrameBase); // 64-bit word view of initial ABI register frame on task stack
