@@ -22,7 +22,7 @@ if (( PX * PY != RANK_COUNT )); then
     exit 1
 fi
 
-REMOTE_BIN="~/Prj4.4/build/linux/examples/kolmogorov_hpc"
+REMOTE_BIN="~/Relevance_Core/build/linux/examples/kolmogorov_hpc"
 echo "=== Launching ${PX}x${PY} ($RANK_COUNT-Rank) 2D Cartesian Torus Cluster ==="
 
 PIDS=()

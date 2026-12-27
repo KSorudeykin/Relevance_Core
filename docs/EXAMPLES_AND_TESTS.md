@@ -9,7 +9,7 @@ Back to **[docs/ARCHITECTURE.md](ARCHITECTURE.md)** | See **[docs/BUILD_AND_BENC
 ## Examples, Verification & Tooling Layout
 
 ```text
-Prj4.4/
+Relevance_Core/
 ├── .github/
 │   └── workflows/
 │       ├── ci-gnulinux.yml                     # GNU/Linux x86_64 32-target verification CI

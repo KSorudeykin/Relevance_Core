@@ -11,7 +11,7 @@ For full per-method usage details across all subsystems, see **[docs/api/README.
 ## Core Runtime Directory Structure (`src/runtime/`)
 
 ```text
-Prj4.4/
+Relevance_Core/
 ├── docs/
 │   ├── api/
 │   │   ├── README.md                           # Subsystem API & method usage reference index

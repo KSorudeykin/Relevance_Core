@@ -1,8 +1,8 @@
-# Setting Up VSCodium for Prj4.4
+# Setting Up VSCodium for Relevance_Core
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue)](../LICENSE)
 
-This guide explains what **VSCodium** is and how to configure it to develop, format, lint, build, and debug the **Zero-CRT NUMA Cooperative-Preemptive User-Space Scheduler** (`Prj4.4`) on **Windows x64** and **GNU/Linux x86_64**.
+This guide explains what **VSCodium** is and how to configure it to develop, format, lint, build, and debug the **Zero-CRT NUMA Cooperative-Preemptive User-Space Scheduler** (`Relevance_Core`) on **Windows x64** and **GNU/Linux x86_64**.
 
 ---
 
@@ -50,7 +50,7 @@ codium --install-extension llvm-vs-code-extensions.vscode-clangd
 codium --install-extension webfreak.debug
 ```
 
-| Extension ID | Purpose in `Prj4.4` |
+| Extension ID | Purpose in `Relevance_Core` |
 | :--- | :--- |
 | **`llvm-vs-code-extensions.vscode-clangd`** | C++20 IntelliSense, cross-reference navigation, `.clang-tidy` diagnostics, and `.clang-format` auto-formatting. |
 | **`webfreak.debug`** | Provides the `"type": "gdb"` debugger backend used by `.vscode/launch.json` for stepping through `scheduler.exe` and x64 assembly. |
@@ -63,7 +63,7 @@ codium --install-extension webfreak.debug
    ```bash
    codium .
    ```
-   *(Or open `Prj4_4.code-workspace` via **File → Open Workspace from File...**.)*
+   *(Or open `Relevance_Core.code-workspace` via **File → Open Workspace from File...**.)*
 2. **Trust the Workspace:** When VSCodium displays the Workspace Trust banner, click **Yes, I trust the authors** (or click **Restricted Mode** in the bottom-left status bar → **Trust**). Trusting the workspace allows `.vscode/settings.json` to configure your local MinGW-w64 `PATH` and `clangd` flags.
 3. **Install `clangd` Server (if prompted):** If `clangd` is not already in your system `PATH`, VSCodium will prompt *"The 'clangd' language server was not found on your PATH. Would you like to download and install clangd?"* — click **Install**.
 

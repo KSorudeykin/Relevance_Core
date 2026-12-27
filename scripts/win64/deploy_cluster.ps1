@@ -15,7 +15,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string[]]$Nodes,
 
-    [string]$RemoteBin = "Prj4.4/build/examples/kolmogorov_hpc.exe"
+    [string]$RemoteBin = "Relevance_Core/build/examples/kolmogorov_hpc.exe"
 )
 
 $ErrorActionPreference = "Stop"
