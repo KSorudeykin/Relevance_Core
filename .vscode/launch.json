@@ -1,0 +1,35 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug Scheduler (GDB)",
+            "type": "gdb",
+            "request": "launch",
+            "target": "${workspaceFolder}\\build\\debug\\scheduler.exe",
+            "cwd": "${workspaceFolder}",
+            "gdbpath": "C:\\Users\\KS\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin\\gdb.exe",
+            "valuesFormatting": "parseText",
+            "preLaunchTask": "Build Scheduler: Debug"
+        },
+        {
+            "name": "Release (GDB)",
+            "type": "gdb",
+            "request": "launch",
+            "target": "${workspaceFolder}\\build\\release\\scheduler.exe",
+            "cwd": "${workspaceFolder}",
+            "gdbpath": "C:\\Users\\KS\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin\\gdb.exe",
+            "valuesFormatting": "parseText",
+            "preLaunchTask": "Build Scheduler: Release"
+        },
+        {
+            "name": "Release Pure Safepoint (GDB)",
+            "type": "gdb",
+            "request": "launch",
+            "target": "${workspaceFolder}\\build\\release-pure\\scheduler.exe",
+            "cwd": "${workspaceFolder}",
+            "gdbpath": "C:\\Users\\KS\\AppData\\Local\\Microsoft\\WinGet\\Packages\\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\\mingw64\\bin\\gdb.exe",
+            "valuesFormatting": "parseText",
+            "preLaunchTask": "Build Scheduler: Release (Pure Safepoint)"
+        }
+    ]
+}

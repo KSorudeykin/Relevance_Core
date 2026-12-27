@@ -1,0 +1,29 @@
+# Build outputs & compiled binaries
+build/
+*.exe
+*.obj
+*.o
+*.a
+*.lib
+*.dll
+*.pdb
+*.ilk
+*.exp
+
+# Temporary scratch tutorial files
+app.cpp
+
+# Generated project bundles & temporary logs
+project_bundle.txt
+*.log
+*.*~
+
+# clangd & C/C++ language server caches
+.cache/
+compile_commands.json
+
+# OS & editor temporary files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo

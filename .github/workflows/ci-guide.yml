@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Kirill Sorudeykin
+
+name: Tutorial Guide Verification CI (19 Steps)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'docs/guide/**'
+      - 'src/runtime/**'
+      - '.github/workflows/ci-guide.yml'
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'docs/guide/**'
+      - 'src/runtime/**'
+      - '.github/workflows/ci-guide.yml'
+
+jobs:
+  verify-tutorial-guide:
+    name: Build & Run All 19 Tutorial Steps (Win64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Locate MinGW-w64 g++
+        id: mingw
+        shell: pwsh
+        run: |
+          $gppCmd = Get-Command g++ -ErrorAction SilentlyContinue
+          if ($null -eq $gppCmd) {
+            throw "MinGW-w64 g++ not found on PATH."
+          }
+          $gppPath = $gppCmd.Source
+          Write-Host "Using g++ at: $gppPath"
+          "gpp_path=$gppPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Build and Run All 19 Tutorial Guide Steps
+        shell: pwsh
+        run: |
+          $gppPath = "${{ steps.mingw.outputs.gpp_path }}"
+          $inc = @(
+            "-Isrc/runtime/arch",
+            "-Isrc/runtime/arch/win64",
+            "-Isrc/runtime/core",
+            "-Isrc/runtime/ipc",
+            "-Isrc/runtime/sync",
+            "-Isrc/runtime/telemetry"
+          )
+          $runtimeSrc = @(
+            "src/runtime/arch/win64/OsAPIWin64Memory.cpp",
+            "src/runtime/arch/win64/OsAPIWin64Thread.cpp",
+            "src/runtime/arch/win64/OsAPIWin64Sync.cpp",
+            "src/runtime/arch/win64/OsAPIWin64Ipc.cpp",
+            "src/runtime/arch/win64/OsAPIWin64Net.cpp",
+            "src/runtime/arch/win64/OsAPIWin64Rio.cpp",
+            "src/runtime/mem/CrtStubs.cpp",
+            "src/runtime/mem/SlabAllocator.cpp",
+            "src/runtime/core/TaskAndWorker.cpp",
+            "src/runtime/sync/TaskMutex.cpp",
+            "src/runtime/sync/TaskSync.cpp",
+            "src/runtime/core/SchedulingDiscipline.cpp",
+            "src/runtime/core/TriangularQueue.cpp",
+            "src/runtime/core/WatchdogWin64.cpp",
+            "src/runtime/core/WatchdogPreemptWin64.cpp",
+            "src/runtime/core/SchedulerBootstrap.cpp",
+            "src/runtime/core/SchedulerEngine.cpp",
+            "src/runtime/core/SchedulerExecution.cpp",
+            "src/runtime/telemetry/SchedulerTelemetry.cpp",
+            "src/runtime/core/NumaCluster.cpp",
+            "src/runtime/ipc/ProcessGroup.cpp",
+            "src/runtime/ipc/CartesianTorusMesh.cpp",
+            "src/runtime/arch/win64/switch_win64.S"
+          )
+          $flags = @("-std=c++20", "-mcx16", "-O2", "-DPURE_SAFEPOINT_BUILD") + $inc + @("-fno-rtti", "-fno-stack-protector", "-fno-tree-loop-distribute-patterns", "-nostdlib", "-Wl,-e,mainCRTStartup")
+          $libs  = @("-lsupc++", "-lgcc_s", "-lgcc", "-lkernel32", "-lntdll", "-lsynchronization", "-lws2_32")
+
+          New-Item -ItemType Directory -Force -Path "build\guide" | Out-Null
+          $steps = Get-ChildItem -Path "docs\guide\step*.cpp" | Sort-Object Name
+          if ($steps.Count -ne 19) {
+            throw "Expected 19 guide files, found $($steps.Count)"
+          }
+
+          foreach ($stepFile in $steps) {
+            $exePath = "build/guide/$($stepFile.BaseName).exe"
+            Write-Host "Building and running $($stepFile.Name)..."
+            & $gppPath @flags @runtimeSrc $stepFile.FullName @libs -o $exePath
+            if ($LASTEXITCODE -ne 0) {
+              throw "Compilation failed for $($stepFile.Name) with exit code $LASTEXITCODE"
+            }
+            & ".\$exePath"
+            if ($LASTEXITCODE -ne 0) {
+              throw "Execution failed for $($stepFile.Name) with exit code $LASTEXITCODE"
+            }
+          }

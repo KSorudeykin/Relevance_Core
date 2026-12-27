@@ -1,0 +1,186 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Format All Code (clang-format)",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\format_all_code.ps1",
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "Build Tests: Unit",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config unit",
+            "group": "build",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Build Scheduler: Debug",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config debug",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Build Scheduler: Release",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config release",
+            "group": "build",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Build Scheduler: Release (Pure Safepoint)",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config release-pure",
+            "group": "build",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Build Example: BasicUsage",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config example",
+            "group": "build",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Build Example: SelectCancellation",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config select-example",
+            "group": "build",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Build Example: IsolatedGroups",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config isolated-example",
+            "group": "build",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Build Example: LocalMarketWorkflow",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config market-example",
+            "group": "build",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Build Example: NavierStokesWeno5",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config navier-stokes",
+            "group": "build",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Build Example: KolmogorovHPC",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config kolmogorov-hpc",
+            "group": "build",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Run Tests: Unit",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config unit -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Tests: Debug",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config debug -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Benchmark: Release",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config release -Run",
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Benchmark: Release (Pure Safepoint)",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config release-pure -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Example: BasicUsage",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config example -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Example: SelectCancellation",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config select-example -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Example: IsolatedGroups",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config isolated-example -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Example: LocalMarketWorkflow",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config market-example -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Example: NavierStokesWeno5",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config navier-stokes -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Example: KolmogorovHPC",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config kolmogorov-hpc -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Verify Guard: Stack Overflow",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config overflow -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Verify Guard: Heap Overflow",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config heapoverflow -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Verify Guard: Double Free",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config doublefree -Run",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Verify All (32 Targets)",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\verify_all.ps1",
+            "group": "test",
+            "problemMatcher": []
+        }
+    ]
+}

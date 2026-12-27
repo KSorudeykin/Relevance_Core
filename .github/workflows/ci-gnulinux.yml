@@ -1,0 +1,28 @@
+﻿# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Kirill Sorudeykin
+
+name: GNU/Linux x86_64 CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-verify-gnulinux:
+    name: GNU/Linux x86_64 (Debian/Ubuntu g++)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Verify GCC Toolchain
+        run: |
+          g++ --version
+          chmod +x scripts/gnulinux64/build.sh scripts/gnulinux64/verify_all.sh
+
+      - name: Run Full 32-target GNU/Linux Verification Suite
+        run: |
+          bash ./scripts/gnulinux64/verify_all.sh

@@ -1,0 +1,132 @@
+﻿# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Kirill Sorudeykin
+
+name: Windows x64 Zero-CRT CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-verify-windows:
+    name: Windows x64 (Zero-CRT MinGW-w64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Locate MinGW-w64 g++
+        id: mingw
+        shell: pwsh
+        run: |
+          $gppCmd = Get-Command g++ -ErrorAction SilentlyContinue
+          if ($null -eq $gppCmd) {
+            throw "MinGW-w64 g++ not found on PATH."
+          }
+          $gppPath = $gppCmd.Source
+          Write-Host "Using g++ at: $gppPath"
+          "gpp_path=$gppPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Configure scripts/win64/build.ps1 for CI Runner
+        shell: pwsh
+        run: |
+          $gppPath = "${{ steps.mingw.outputs.gpp_path }}"
+          $script = Get-Content -Raw scripts/win64/build.ps1
+          $script = $script -replace '\$gpp = ".*?"', "`$gpp = `"$gppPath`""
+          Set-Content -NoNewline -Encoding UTF8 scripts/win64/build.ps1 $script
+
+      - name: Build and Run Zero-CRT Unit Test Suite (32 Tests)
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config unit -Run
+          if ($LASTEXITCODE -ne 0) { throw "Unit test suite failed with exit code $LASTEXITCODE" }
+
+      - name: Build and Run Debug Verification Suite
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config debug -Run
+          if ($LASTEXITCODE -ne 0) { throw "Debug suite failed with exit code $LASTEXITCODE" }
+
+      - name: Build and Run Release (Instrumented) Benchmark
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config release -Run
+          if ($LASTEXITCODE -ne 0) { throw "Release benchmark failed with exit code $LASTEXITCODE" }
+
+      - name: Build and Run Release (Pure Safepoint) Benchmark
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config release-pure -Run
+          if ($LASTEXITCODE -ne 0) { throw "Release Pure Safepoint benchmark failed with exit code $LASTEXITCODE" }
+
+      - name: Build and Run BasicUsage Example
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config example -Run
+          if ($LASTEXITCODE -ne 0) { throw "BasicUsage example failed with exit code $LASTEXITCODE" }
+
+      - name: Build and Run SelectCancellation Example
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config select-example -Run
+          if ($LASTEXITCODE -ne 0) { throw "SelectCancellation example failed with exit code $LASTEXITCODE" }
+
+      - name: Build and Run IsolatedGroups IPC Example
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config isolated-example -Run
+          if ($LASTEXITCODE -ne 0) { throw "IsolatedGroups example failed with exit code $LASTEXITCODE" }
+
+      - name: Build and Run LocalMarketWorkflow IPC Example
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config market-example -Run
+          if ($LASTEXITCODE -ne 0) { throw "LocalMarketWorkflow example failed with exit code $LASTEXITCODE" }
+
+      - name: Build and Run Navier-Stokes 512x512 Multigrid Solver
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config navier-stokes -Run
+          if ($LASTEXITCODE -ne 0) { throw "Navier-Stokes solver failed with exit code $LASTEXITCODE" }
+
+      - name: Build and Run Distributed Kolmogorov Turbulence HPC Cluster
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config kolmogorov-hpc -Run
+          if ($LASTEXITCODE -ne 0) { throw "Kolmogorov HPC cluster failed with exit code $LASTEXITCODE" }
+
+      - name: Verify Stack Overflow PAGE_GUARD VEH Trap (0x57AC0F10)
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config overflow
+          & ".\build\fault\overflow.exe"
+          $code = $LASTEXITCODE
+          Write-Host ("Stack Overflow Exit Code: 0x{0:X}" -f $code)
+          if ($code -ne 0x57AC0F10) {
+            throw ("Expected exit code 0x57AC0F10, got 0x{0:X}" -f $code)
+          }
+
+      - name: Verify Heap Overflow PAGE_GUARD VEH Trap (0x57AC0F10)
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config heapoverflow
+          & ".\build\fault\heapoverflow.exe"
+          $code = $LASTEXITCODE
+          Write-Host ("Heap Overflow Exit Code: 0x{0:X}" -f $code)
+          if ($code -ne 0x57AC0F10) {
+            throw ("Expected exit code 0x57AC0F10, got 0x{0:X}" -f $code)
+          }
+
+      - name: Verify Guarded Heap Double-Free Magic Trap (0xBADC0DE)
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config doublefree
+          & ".\build\fault\doublefree.exe"
+          $code = $LASTEXITCODE
+          Write-Host ("Double Free Exit Code: 0x{0:X}" -f $code)
+          if ($code -ne 0xBADC0DE) {
+            throw ("Expected exit code 0xBADC0DE, got 0x{0:X}" -f $code)
+          }

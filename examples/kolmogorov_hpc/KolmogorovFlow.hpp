@@ -1,0 +1,34 @@
+﻿// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Kirill Sorudeykin
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://apache.org
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//---------------------------------
+// Architectural Layer: Distributed Kolmogorov Cluster Public Entry Interface
+// Purpose: Exposes RunClusterRank() to the process coordinator and multi-node CLI dispatcher.
+
+#ifndef KOLMOGOROV_FLOW_HPP
+#define KOLMOGOROV_FLOW_HPP
+
+#include "ConsoleLogger.hpp"
+#include "NetRingChannel.hpp"
+#include "ProcessGroup.hpp"
+#include "KolmogorovCli.hpp"
+#include "KolmogorovPackets.hpp"
+
+namespace Kolmogorov
+{
+int RunClusterRank(const ClusterCliOptions& Opts, ConsoleLogger* Logger);
+}
+
+#endif
