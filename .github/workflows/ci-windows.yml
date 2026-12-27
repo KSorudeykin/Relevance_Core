@@ -16,7 +16,7 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Locate MinGW-w64 g++
         id: mingw
@@ -108,6 +108,7 @@ jobs:
           if ($code -ne 0x57AC0F10) {
             throw ("Expected exit code 0x57AC0F10, got 0x{0:X}" -f $code)
           }
+          $global:LASTEXITCODE = 0
 
       - name: Verify Heap Overflow PAGE_GUARD VEH Trap (0x57AC0F10)
         shell: pwsh
@@ -119,6 +120,7 @@ jobs:
           if ($code -ne 0x57AC0F10) {
             throw ("Expected exit code 0x57AC0F10, got 0x{0:X}" -f $code)
           }
+          $global:LASTEXITCODE = 0
 
       - name: Verify Guarded Heap Double-Free Magic Trap (0xBADC0DE)
         shell: pwsh
@@ -130,3 +132,4 @@ jobs:
           if ($code -ne 0xBADC0DE) {
             throw ("Expected exit code 0xBADC0DE, got 0x{0:X}" -f $code)
           }
+          $global:LASTEXITCODE = 0
