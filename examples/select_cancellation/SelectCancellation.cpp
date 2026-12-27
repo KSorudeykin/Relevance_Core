@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Kirill Sorudeykin
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,6 +17,7 @@
 // Architectural Layer: SelectCancellation Example Entry Point
 // Purpose: Launches 3 telemetry producers, 1 audit producer, 2 Select multiplexers, and a 25 ms timeout watchdog.
 
+#include "EntryPoint.hpp"
 #include "SelectCancellation.hpp"
 
 extern "C" void __main();

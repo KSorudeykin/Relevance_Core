@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Kirill Sorudeykin
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -109,7 +109,8 @@ void TaskContext::Initialize(uint32_t Id, uint8_t TaskPriority, uint8_t NumaNode
     constexpr size_t kNoAccessBytes  = 4096ULL;                          // 4 KB PAGE_NOACCESS hard-trap page at bottom of task stack
     constexpr size_t kGuardPageBytes = 12288ULL;                         // 12 KB PAGE_GUARD tripwire zone directly above the NoAccess page
     constexpr size_t kTotalGuard     = kNoAccessBytes + kGuardPageBytes; // Combined 16 KB hardware stack overflow guard region
-    size_t           AlignedUsable   = (StackSize + 4095ULL) & ~4095ULL; // Requested usable stack size rounded up to 4 KB page boundary
+    size_t           EffectiveStack  = (StackSize < 65536ULL) ? 65536ULL : StackSize;
+    size_t           AlignedUsable   = (EffectiveStack + 4095ULL) & ~4095ULL; // Requested usable stack size rounded up to 4 KB page boundary
     size_t           TotalAllocBytes = AlignedUsable + kTotalGuard; // Total virtual memory bytes reserved for usable stack + 16 KB guard
 
     uint8_t* RawStack = static_cast<uint8_t*>(
