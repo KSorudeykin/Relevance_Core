@@ -1,6 +1,9 @@
 # Cross-Platform Zero-CRT NUMA Cooperative-Preemptive User-Space Scheduler (Windows x64 & GNU/Linux x86_64)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE)
+[![Windows x64 Zero-CRT CI](https://github.com/KSorudeykin/Prj4.4/actions/workflows/ci-windows.yml/badge.svg)](https://github.com/KSorudeykin/Prj4.4/actions/workflows/ci-windows.yml)
+[![GNU/Linux x86_64 CI](https://github.com/KSorudeykin/Prj4.4/actions/workflows/ci-gnulinux.yml/badge.svg)](https://github.com/KSorudeykin/Prj4.4/actions/workflows/ci-gnulinux.yml)
+[![Tutorial Guide CI](https://github.com/KSorudeykin/Prj4.4/actions/workflows/ci-guide.yml/badge.svg)](https://github.com/KSorudeykin/Prj4.4/actions/workflows/ci-guide.yml)
 
 A dependency-free, Zero-CRT (`-nostdlib` on Windows) C++20 and x86-64 assembly user-space task runtime for **Windows x64** and **GNU/Linux x86_64**. Unified behind a clean **`OsAPI`** abstraction layer (`src/runtime/arch/OsAPI.hpp`), it combines **NUMA-pinned worker threads**, **CET-safe cooperative safepoint preemption**, **lock-free Vyukov MPMC CSP channels**, **cross-core C++ exception migration**, **hardware-isolated process groups**, **zero-MPI HPC cluster networking (`NetRingChannel` with RDMA / `io_uring` `SQPOLL` / Winsock2 `RIO`)**, and **hardware `RDTSC` nanosecond telemetry**.
 
