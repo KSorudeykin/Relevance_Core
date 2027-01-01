@@ -85,8 +85,10 @@ $kolmogorovSources = @(
     "examples/kolmogorov_hpc/KolmogorovAdvection.cpp",
     "examples/kolmogorov_hpc/KolmogorovProjection.cpp",
     "examples/kolmogorov_hpc/KolmogorovArena.cpp",
+    "examples/kolmogorov_hpc/KolmogorovDiagnostics.cpp",
     "examples/kolmogorov_hpc/KolmogorovWorker.cpp",
     "examples/kolmogorov_hpc/KolmogorovHardware.cpp",
+    "examples/kolmogorov_hpc/KolmogorovReport.cpp",
     "examples/kolmogorov_hpc/KolmogorovRankRunner.cpp",
     "examples/kolmogorov_hpc/KolmogorovMain.cpp"
 )

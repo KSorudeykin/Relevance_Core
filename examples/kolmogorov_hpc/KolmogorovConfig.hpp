@@ -26,12 +26,13 @@ namespace Kolmogorov
 {
 //---------------------------------
 // 2D Cartesian Torus Topology & Global Domain Dimensions
-constexpr uint32_t kDefaultRanks    = 2;    // Default rank count (2) when launched standalone without --ranks
-constexpr uint32_t kMaxClusterRanks = 1024; // Maximum supported distributed cluster rank count (1024)
-constexpr uint32_t kGlobalNx        = 256;  // Default global Kolmogorov turbulence grid width in cells (256)
-constexpr uint32_t kGlobalNy        = 256;  // Default global Kolmogorov turbulence grid height in cells (256)
-constexpr uint32_t kMaxTileDim      = 2048; // Maximum local tile width/height (supports 1..1024 ranks up to 64k grids)
-constexpr uint32_t kGhost           = 3;    // 3-cell halo apron required by 5th-order WENO5-Z
+constexpr uint32_t kDefaultRanks    = 2;           // Default rank count (2) when launched standalone without --ranks
+constexpr uint32_t kMaxClusterRanks = 1024;        // Maximum supported distributed cluster rank count (1024)
+constexpr uint32_t kGlobalNx        = 256;         // Default global Kolmogorov turbulence grid width in cells (256)
+constexpr uint32_t kGlobalNy        = 256;         // Default global Kolmogorov turbulence grid height in cells (256)
+constexpr uint32_t kMaxTileDim      = 2048;        // Maximum local tile width/height (supports 1..1024 ranks up to 64k grids)
+constexpr uint32_t kGhost           = 3;           // 3-cell halo apron required by 5th-order WENO5-Z
+constexpr uint32_t kStopSignalFlag  = 0x80000000U; // High bit in DirectionTag propagating --max-sec stop signal across torus
 
 // Pad kMaxStrideX to a multiple of 8 doubles (64 bytes) for aligned SIMD loads/stores
 constexpr uint32_t kRawMaxStrideX = kMaxTileDim + (2U * kGhost); // Unaligned local tile stride (kMaxTileDim + 2 * kGhost)
@@ -50,8 +51,8 @@ constexpr uint32_t kMaxLocalCells = kMaxStrideX * kMaxStrideY;   // Maximum padd
 //
 //   Scale Presets:
 //     1) Local CI Self-Test (1x2, 2 workers/rank):  --nx=256   --ny=256   --steps=12     -> ~7.86e5  cell-steps (< 0.05 s)
-//     2) 15-VM Azure Cluster (3x5, 4 vCPU+HT/VM):   --nx=1920  --ny=1920  --steps=45000  -> ~1.66e11 cell-steps (~900 s / 15 min)
-//     3) 1000-VM Cluster (25x40, 4 vCPU+HT/VM):     --nx=16000 --ny=16000 --steps=43000  -> ~1.10e13 cell-steps (~900 s / 15 min)
+//     2) 15-VM Azure Cluster (3x5, 4 vCPU+HT/VM):   --nx=1920  --ny=1920  --steps=12800  -> ~4.72e10 cell-steps (~888 s / 15 min)
+//     3) 1000-VM Cluster (25x40, 4 vCPU+HT/VM):     --nx=16000 --ny=16000 --steps=12800  -> ~3.28e12 cell-steps (~900 s / 15 min)
 constexpr uint32_t kDefaultWorkersPerRank = 2;     // Default intra-rank worker count when --workers is omitted in self-test
 constexpr uint32_t kMaxWorkersPerRank     = 64;    // Maximum intra-rank worker tasks (cores + HT threads) supported per node
 constexpr uint32_t kTimeSteps             = 12;    // Default explicit Navier-Stokes time steps simulated when --steps is omitted

@@ -88,7 +88,6 @@ uint32_t DetectHardwareThreadsPerNode()
 #endif
 }
 
-
 //---------------------------------
 // Validates CLI scale bounds and constructs the rank's 2D Cartesian TileTopology descriptor
 bool BuildValidatedTileTopology(const ClusterCliOptions& Opts, TileTopology* OutTile)
@@ -145,6 +144,7 @@ bool BuildValidatedTileTopology(const ClusterCliOptions& Opts, TileTopology* Out
     OutTile->GlobalY0       = OutTile->TileY * OutTile->LocalNy;
     OutTile->WorkersPerRank = ActiveWorkers;
     OutTile->TimeSteps      = Opts.TimeSteps;
+    OutTile->MaxSeconds     = Opts.MaxSeconds;
     OutTile->Dx             = kTwoPi / static_cast<double>(Opts.GlobalNx);
     OutTile->InvDx          = 1.0 / OutTile->Dx;
     OutTile->InvDx2         = 1.0 / (OutTile->Dx * OutTile->Dx);

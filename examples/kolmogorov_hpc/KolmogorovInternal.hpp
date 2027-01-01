@@ -40,7 +40,8 @@ struct TileTopology
     uint32_t GlobalX0;       // Global X grid cell offset of this tile bottom-left corner
     uint32_t GlobalY0;       // Global Y grid cell offset of this tile bottom-left corner
     uint32_t WorkersPerRank; // Active intra-rank worker threads (physical cores + HT) on this rank
-    uint32_t TimeSteps;      // Total explicit Navier-Stokes time steps executed by this run
+    uint32_t TimeSteps;      // Maximum explicit Navier-Stokes time steps configured for this run
+    uint32_t MaxSeconds;     // Optional wall-clock cutoff in seconds (0 = infinite)
     double   Dx;             // Uniform physical spatial grid cell spacing (2*pi / GlobalNx)
     double   InvDx;          // Reciprocal spatial grid spacing (1 / Dx)
     double   InvDx2;         // Reciprocal squared spatial grid cell spacing (1 / Dx^2)
@@ -57,6 +58,8 @@ struct WorkerSlabArgs
     double       OutKe;        // Integrated kinetic energy computed over this worker row slice
     double       OutEnstrophy; // Integrated enstrophy computed over this worker row slice
     uint64_t     OutElapsedUs; // Elapsed wall-clock execution duration in microseconds for this worker slab
+    uint32_t     OutStepsDone; // Actual explicit time steps completed before step limit or --max-sec cutoff
+    bool         OutCutoffHit; // True if execution stopped early due to --max-sec wall-clock cutoff
 };
 
 // 2 MB huge-page NUMA-local arena holding U, V, U1, V1, P, PNext, and Div fields
@@ -92,8 +95,10 @@ extern NetRingChannel<PressureRowPacket> g_SouthPrsChan; // Zero-syscall NetRing
 extern NetRingChannel<PressureRowPacket> g_EastPrsChan;  // Zero-syscall NetRingChannel exchanging East pressure ghost columns
 extern NetRingChannel<PressureRowPacket> g_WestPrsChan;  // Zero-syscall NetRingChannel exchanging West pressure ghost columns
 
-extern volatile uint32_t g_BarrierArrived; // Atomic arrival counter for intra-rank sense-reversing barrier
-extern volatile uint32_t g_BarrierSense;   // Atomic sense-reversing phase flag releasing intra-rank workers
+extern volatile uint32_t g_BarrierArrived;       // Atomic arrival counter for intra-rank sense-reversing barrier
+extern volatile uint32_t g_BarrierSense;         // Atomic sense-reversing phase flag releasing intra-rank workers
+extern volatile uint32_t g_ClusterStopRequested; // Atomic cluster-wide stop flag propagated via torus halo tags
+extern volatile uint32_t g_LocalStopStep;        // Synchronized target stop step index across all ranks
 
 //---------------------------------
 // Sense-reversing cooperative barrier synchronizing ParticipantCount worker tasks within a rank
@@ -148,7 +153,32 @@ void CommitVelocityBlock(uint32_t IStart, uint32_t IEnd, uint32_t JStart, uint32
 
 void SolvePressureAndProject(const TileTopology& Tile, uint32_t WorkerId, uint32_t JStart, uint32_t JEnd, uint32_t* LocalSense);
 
-void KolmogorovSlabWorker(void* Arg);
-} // namespace Kolmogorov
+void InitializeKolmogorovField(const TileTopology& Tile, uint32_t JStart, uint32_t JEnd);
 
+void ComputeSlabDiagnostics(const TileTopology& Tile, uint32_t JStart, uint32_t JEnd, double* OutKe, double* OutEnstrophy);
+
+void KolmogorovSlabWorker(void* Arg);
+
+void LogRankConnected(ConsoleLogger* Logger, const TileTopology& Tile, uint32_t NorthRank, uint32_t EastRank);
+
+void LogRankCompletion
+(
+    ConsoleLogger* Logger,            // Line-buffered console logger instance
+    const TileTopology& Tile,         // 2D Cartesian tile topology descriptor
+    const WorkerSlabArgs* WorkerArgs, // Array of per-worker diagnostic and timing outputs
+    uint32_t ActualStepsDone,         // Actual explicit time steps completed on this rank
+    bool HitMaxSecCutoff,             // True if solver exited early due to --max-sec cutoff
+    uint64_t SolveElapsedUs           // Total rank solver wall-clock duration in microseconds
+);
+
+void LogGlobalSummary
+(
+    ConsoleLogger* Logger,    // Line-buffered console logger instance
+    const TileTopology& Tile, // 2D Cartesian tile topology descriptor
+    uint32_t ActualStepsDone, // Actual explicit time steps completed across cluster
+    uint64_t SolveElapsedUs,  // Total solver wall-clock duration in microseconds
+    double GlobalKe,          // Globally reduced kinetic energy across all ranks
+    double GlobalEnstrophy    // Globally reduced enstrophy across all ranks
+);
+} // namespace Kolmogorov
 #endif

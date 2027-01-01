@@ -41,13 +41,18 @@ NetRingChannel<PressureRowPacket> g_SouthPrsChan; // Zero-syscall NetRingChannel
 NetRingChannel<PressureRowPacket> g_EastPrsChan;  // Zero-syscall NetRingChannel exchanging East pressure ghost columns
 NetRingChannel<PressureRowPacket> g_WestPrsChan;  // Zero-syscall NetRingChannel exchanging West pressure ghost columns
 
-volatile uint32_t g_BarrierArrived = 0; // Atomic arrival counter for the intra-rank sense-reversing barrier
-volatile uint32_t g_BarrierSense   = 0; // Atomic sense toggle releasing intra-rank workers at barrier completion
+volatile uint32_t g_BarrierArrived       = 0;          // Atomic arrival counter for the intra-rank sense-reversing barrier
+volatile uint32_t g_BarrierSense         = 0;          // Atomic sense toggle releasing intra-rank workers at barrier completion
+volatile uint32_t g_ClusterStopRequested = 0;          // Atomic cluster-wide stop flag propagated via torus halo tags
+volatile uint32_t g_LocalStopStep        = 0xFFFFFFFFU; // Synchronized target stop step index across all ranks
 
 //---------------------------------
 // Allocates the 2 MB huge-page NUMA-local fluid field arena and initializes field pointers
 bool AllocateFluidArena(uint8_t NumaNodeId)
 {
+    __atomic_store_n(&g_ClusterStopRequested, 0U, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_LocalStopStep, 0xFFFFFFFFU, __ATOMIC_RELEASE);
+
     g_Arena = static_cast<FluidFieldArena*>(OsAPI::AllocHugePages(sizeof(FluidFieldArena), NumaNodeId));
 
     if (g_Arena == nullptr)
@@ -72,7 +77,6 @@ bool AllocateFluidArena(uint8_t NumaNodeId)
 
     return true;
 }
-
 
 //---------------------------------
 // Releases the 2 MB huge-page fluid field arena back to the operating system

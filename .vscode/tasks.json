@@ -183,16 +183,30 @@
             "problemMatcher": []
         },
         {
-            "label": "Run Azure Cluster: Smoke Test (4 VMs)",
+            "label": "Run Azure Cluster: Small (4 VMs)",
             "type": "shell",
-            "command": ".\\scripts\\win64\\azure_cluster_launch.ps1 -Px 2 -Py 2 -Nx 512 -Ny 512 -Steps 200",
+            "command": ".\\scripts\\win64\\azure_cluster_launch.ps1 -Preset small",
             "group": "test",
             "problemMatcher": []
         },
         {
-            "label": "Run Azure Cluster: 15-Min HPC (15 VMs)",
+            "label": "Run Azure Cluster: Medium (15 VMs)",
             "type": "shell",
-            "command": ".\\scripts\\win64\\azure_cluster_launch.ps1 -Px 3 -Py 5 -Nx 1920 -Ny 1920 -Steps 4800",
+            "command": ".\\scripts\\win64\\azure_cluster_launch.ps1 -Preset medium",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Azure Cluster: Large (1000 VMs)",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\azure_cluster_launch.ps1 -Preset large",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Cleanup Azure Cluster Resources",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\cleanup_azure_cluster.ps1",
             "group": "test",
             "problemMatcher": []
         }

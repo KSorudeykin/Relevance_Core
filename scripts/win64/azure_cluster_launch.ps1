@@ -14,11 +14,14 @@
 # limitations under the License.
 
 param(
-    [int]$Px = 3,
-    [int]$Py = 5,
-    [int]$Nx = 1920,
-    [int]$Ny = 1920,
-    [int]$Steps = 12800,
+    [ValidateSet("small", "medium", "large")]
+    [string]$Preset = "small",
+    [int]$Px = 0,
+    [int]$Py = 0,
+    [int]$Nx = 0,
+    [int]$Ny = 0,
+    [int]$Steps = 0,
+    [int]$MaxSec = 0,
     [int]$Workers = 0,
     [string]$Location = "polandcentral",
     [string]$VmSize = "Standard_D4s_v5",
@@ -28,10 +31,27 @@ param(
     [string]$ServicePrincipalSecret = "",
     [string]$RepoUrl = "https://github.com/KSorudeykin/Relevance_Core",
     [string]$Branch = "main",
+    [int]$ProvisionBatchSize = 25,
     [switch]$KeepResources
 )
 
 $ErrorActionPreference = "Stop"
+
+$presets = @{
+    "small"  = @{ Px = 2;  Py = 2;  Nx = 512;   Ny = 512;   Steps = 200;   Batch = 25 }
+    "medium" = @{ Px = 3;  Py = 5;  Nx = 1920;  Ny = 1920;  Steps = 12800; Batch = 25 }
+    "large"  = @{ Px = 25; Py = 40; Nx = 16000; Ny = 16000; Steps = 12800; Batch = 50 }
+}
+
+$selected = $presets[$Preset]
+if ($Px -le 0)    { $Px    = $selected.Px }
+if ($Py -le 0)    { $Py    = $selected.Py }
+if ($Nx -le 0)    { $Nx    = $selected.Nx }
+if ($Ny -le 0)    { $Ny    = $selected.Ny }
+if ($Steps -le 0) { $Steps = $selected.Steps }
+if (-not $PSBoundParameters.ContainsKey("ProvisionBatchSize")) {
+    $ProvisionBatchSize = $selected.Batch
+}
 
 # 1. Locate or install Azure CLI (az) and attach to current session PATH
 $azDirs = @(
@@ -56,7 +76,7 @@ if ($null -eq $azCmd) {
         if ($null -eq $foundDir) {
             Write-Host "Downloading official Azure CLI 64-bit MSI installer..." -ForegroundColor Yellow
             $msiPath = Join-Path $env:TEMP "AzureCLI.msi"
-            Invoke-WebRequest -Uri "https://aka.ms" -OutFile $msiPath
+            Invoke-WebRequest -Uri "https://aka.msaka.ms/installazurecliwindowsx64" -OutFile $msiPath
             Start-Process msiexec.exe -Wait -ArgumentList "/I `"$msiPath`" /quiet"
             Remove-Item $msiPath -ErrorAction SilentlyContinue
             $foundDir = $azDirs | Where-Object { Test-Path (Join-Path $_ "az.cmd") } | Select-Object -First 1
@@ -64,13 +84,13 @@ if ($null -eq $azCmd) {
     }
 
     if ($null -eq $foundDir) {
-        throw "Failed to install Azure CLI automatically. Please install from https://aka.ms"
+        throw "Failed to install Azure CLI automatically. Please install from https://aka.ms/installazurecliwindowsx64"
     }
 
     $env:PATH = "$foundDir;$env:PATH"
 }
 
-# 2. Verify live MFA / 2FA Azure Resource Manager token (re-authenticates automatically if expired)
+# 2. Verify live MFA / 2FA Azure Resource Manager token
 Write-Host "=== [2/4] Verifying Azure MFA / 2FA session (Tenant: $TenantId)... ===" -ForegroundColor Cyan
 
 $ErrorActionPreference = "Continue"
@@ -134,7 +154,7 @@ if (-not (Test-Path $sshPubKey)) {
 }
 
 # 4. Launch the ephemeral Azure HPC cluster test & evaluation orchestrator
-Write-Host "=== [4/4] Launching Azure Kolmogorov Cluster (${Px}x${Py} VMs, ${Nx}x${Ny}, Steps=$Steps)... ===" -ForegroundColor Cyan
+Write-Host "=== [4/4] Launching Azure Kolmogorov Cluster [Preset=$Preset] (${Px}x${Py} VMs, ${Nx}x${Ny}, Steps=$Steps, MaxSec=$MaxSec)... ===" -ForegroundColor Cyan
 
 $clusterScript = Join-Path $PSScriptRoot "run_azure_kolmogorov.ps1"
 & $clusterScript `
@@ -143,10 +163,12 @@ $clusterScript = Join-Path $PSScriptRoot "run_azure_kolmogorov.ps1"
     -Nx $Nx `
     -Ny $Ny `
     -Steps $Steps `
+    -MaxSec $MaxSec `
     -Workers $Workers `
     -Location $Location `
     -VmSize $VmSize `
     -SshKeyPath $sshPubKey `
     -RepoUrl $RepoUrl `
     -Branch $Branch `
+    -ProvisionBatchSize $ProvisionBatchSize `
     -KeepResources:$KeepResources

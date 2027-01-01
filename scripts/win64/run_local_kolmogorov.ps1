@@ -11,6 +11,7 @@ param(
     [int]$Ny = 256,
     [int]$Steps = 12,
     [int]$Workers = 2,
+    [int]$MaxSec = 0,
     [int]$TimeoutSec = 300,
     [switch]$SkipBuild
 )
@@ -40,11 +41,11 @@ if (-not (Test-Path $exePath)) {
 
 $startTime = Get-Date
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-Write-Host ("=== [{0}] Launching Local {1}x{2} ({3}-Rank) Kolmogorov Cluster ({4}x{5}, Steps={6}, Workers/Rank={7}) ===" -f $startTime.ToString("yyyy-MM-dd HH:mm:ss"), $Px, $Py, $rankCount, $Nx, $Ny, $Steps, $Workers) -ForegroundColor Cyan
+Write-Host ("=== [{0}] Launching Local {1}x{2} ({3}-Rank) Kolmogorov Cluster ({4}x{5}, Steps={6}, MaxSec={7}, Workers/Rank={8}) ===" -f $startTime.ToString("yyyy-MM-dd HH:mm:ss"), $Px, $Py, $rankCount, $Nx, $Ny, $Steps, $MaxSec, $Workers) -ForegroundColor Cyan
 
 $procs = @()
 for ($r = 0; $r -lt $rankCount; $r++) {
-    $argString = "--rank=$r --ranks=$rankCount --px=$Px --py=$Py --nx=$Nx --ny=$Ny --steps=$Steps --workers=$Workers --north-ip=127.0.0.1 --east-ip=127.0.0.1 --parent-ip=127.0.0.1"
+    $argString = "--rank=$r --ranks=$rankCount --px=$Px --py=$Py --nx=$Nx --ny=$Ny --steps=$Steps --max-sec=$MaxSec --workers=$Workers --north-ip=127.0.0.1 --east-ip=127.0.0.1 --parent-ip=127.0.0.1"
     $proc = Start-Process -FilePath $exePath -ArgumentList $argString -NoNewWindow -PassThru
     $null = $proc.Handle
     $procs += $proc

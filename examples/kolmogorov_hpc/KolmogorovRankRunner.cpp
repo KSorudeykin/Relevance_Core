@@ -106,28 +106,7 @@ int RunClusterRank(const ClusterCliOptions& Opts, ConsoleLogger* Logger)
         return 5;
     }
 
-    if (Logger != nullptr)
-    {
-        Logger->WriteText("  [Rank ");
-        Logger->WriteUInt64(Tile.RankId);
-        Logger->WriteText("/");
-        Logger->WriteUInt64(Tile.RankCount);
-        Logger->WriteText("] 2D Torus Tile (");
-        Logger->WriteUInt64(Tile.TileX);
-        Logger->WriteText(",");
-        Logger->WriteUInt64(Tile.TileY);
-        Logger->WriteText(") ");
-        Logger->WriteUInt64(Tile.LocalNx);
-        Logger->WriteText("x");
-        Logger->WriteUInt64(Tile.LocalNy);
-        Logger->WriteText(" | Workers (Cores+HT)=");
-        Logger->WriteUInt64(ActiveWorkers);
-        Logger->WriteText(" | Connected (North=");
-        Logger->WriteUInt64(NorthRank);
-        Logger->WriteText(", East=");
-        Logger->WriteUInt64(EastRank);
-        Logger->WriteText(")\r\n");
-    }
+    LogRankConnected(Logger, Tile, NorthRank, EastRank);
 
     TriangularDiscipline Policy; // Active scheduling discipline policy instance
 
@@ -146,6 +125,8 @@ int RunClusterRank(const ClusterCliOptions& Opts, ConsoleLogger* Logger)
         g_WorkerArgs[w].OutKe        = 0.0;
         g_WorkerArgs[w].OutEnstrophy = 0.0;
         g_WorkerArgs[w].OutElapsedUs = 0ULL;
+        g_WorkerArgs[w].OutStepsDone = 0U;
+        g_WorkerArgs[w].OutCutoffHit = false;
 
         g_RankTasks[w].Initialize(200U + w, 0, 0, &KolmogorovSlabWorker, &g_WorkerArgs[w], 64 * 1024);
 
@@ -160,7 +141,8 @@ int RunClusterRank(const ClusterCliOptions& Opts, ConsoleLogger* Logger)
         }
     }
 
-    uint64_t SolveEndUs = OsAPI::GetMonotonicMicroseconds(); // Monotonic completion timestamp of coupled solver execution
+    uint64_t SolveEndUs     = OsAPI::GetMonotonicMicroseconds(); // Monotonic completion timestamp of coupled solver execution
+    uint64_t SolveElapsedUs = (SolveEndUs > SolveStartUs) ? (SolveEndUs - SolveStartUs) : 0ULL; // Total solver duration in us
 
     g_RankCluster.StopAllNodes();
 
@@ -169,24 +151,10 @@ int RunClusterRank(const ClusterCliOptions& Opts, ConsoleLogger* Logger)
         g_RankTasks[w].Destroy();
     }
 
-    if (Logger != nullptr && Tile.TimeSteps >= 25U)
-    {
-        Logger->WriteText("  [Rank ");
-        Logger->WriteUInt64(Tile.RankId);
-        Logger->WriteText(" Done] RankSolveMs=");
-        Logger->WriteUInt64((SolveEndUs > SolveStartUs) ? ((SolveEndUs - SolveStartUs) / 1000ULL) : 0ULL);
+    uint32_t ActualStepsDone = g_WorkerArgs[0].OutStepsDone; // Actual explicit time steps completed on this rank
+    bool     HitMaxSecCutoff = g_WorkerArgs[0].OutCutoffHit; // True if solver stopped early due to --max-sec cutoff
 
-        for (uint32_t w = 0; w < ActiveWorkers; w++) // Worker task index
-        {
-            Logger->WriteText(" | W");
-            Logger->WriteUInt64(w);
-            Logger->WriteText("=");
-            Logger->WriteUInt64(g_WorkerArgs[w].OutElapsedUs / 1000ULL);
-            Logger->WriteText("ms");
-        }
-
-        Logger->WriteText("\r\n");
-    }
+    LogRankCompletion(Logger, Tile, g_WorkerArgs, ActualStepsDone, HitMaxSecCutoff, SolveElapsedUs);
 
     TurbulenceMetrics GlobalMetrics = {0.0, 0.0}; // Local rank kinetic energy and enstrophy reduced up to Rank 0
 
@@ -196,45 +164,19 @@ int RunClusterRank(const ClusterCliOptions& Opts, ConsoleLogger* Logger)
         GlobalMetrics.Enstrophy     += g_WorkerArgs[w].OutEnstrophy;
     }
 
-    // Scale reduction timeout proportionally to simulation step count so straggler ranks never time out
-    uint32_t ReduceTimeoutMs = Opts.DistributedMode ? (60000U + (Tile.TimeSteps * 2000U)) : 10000U;
+    uint32_t ReduceTimeoutMs = Opts.DistributedMode ? (60000U + (ActualStepsDone * 2000U)) : 10000U;
 
     bool ReducedOk = BinomialTreeReduce::ReduceToRoot( // True if BinomialTreeReduce::ReduceToRoot succeeded across all ranks
         Tile.RankId, Tile.RankCount, kBaseReductionPort, Opts.ParentPeerIp, ReduceTimeoutMs, &GlobalMetrics,
         [](const TurbulenceMetrics& A, const TurbulenceMetrics& B) -> TurbulenceMetrics
         { return {A.KineticEnergy + B.KineticEnergy, A.Enstrophy + B.Enstrophy}; });
 
-    if (ReducedOk && Tile.RankId == 0U && Logger != nullptr)
+    if (ReducedOk)
     {
-        uint64_t SolveWallSec = (SolveEndUs > SolveStartUs) ? ((SolveEndUs - SolveStartUs) / 1000000ULL)
-                                                            : 0ULL; // Elapsed wall-clock solver duration in whole seconds
-
-        Logger->WriteText("Distributed Kolmogorov Turbulence (");
-        Logger->WriteUInt64(Tile.RankCount);
-        Logger->WriteText(" Ranks x ");
-        Logger->WriteUInt64(Tile.LocalNx);
-        Logger->WriteText("x");
-        Logger->WriteUInt64(Tile.LocalNy);
-        Logger->WriteText(" -> ");
-        Logger->WriteUInt64(Tile.GlobalNx);
-        Logger->WriteText("x");
-        Logger->WriteUInt64(Tile.GlobalNy);
-        Logger->WriteText(", Steps=");
-        Logger->WriteUInt64(Tile.TimeSteps);
-        Logger->WriteText(", Workers/Rank=");
-        Logger->WriteUInt64(ActiveWorkers);
-        Logger->WriteText(", WallSec=");
-        Logger->WriteUInt64(SolveWallSec);
-        Logger->WriteText(", kf=4):\r\n");
-        Logger->WriteText("Global Kinetic Energy (x10^6): ");
-        Logger->WriteUInt64(static_cast<uint64_t>(GlobalMetrics.KineticEnergy * 1000000.0));
-        Logger->WriteText(" | Global Enstrophy Omega (x10^6): ");
-        Logger->WriteUInt64(static_cast<uint64_t>(GlobalMetrics.Enstrophy * 1000000.0));
-        Logger->WriteText("\r\n");
+        LogGlobalSummary(Logger, Tile, ActualStepsDone, SolveElapsedUs, GlobalMetrics.KineticEnergy, GlobalMetrics.Enstrophy);
     }
 
     ReleaseFluidArena();
-
     g_TorusMesh.Destroy();
 
     return (ReducedOk && GlobalMetrics.KineticEnergy > 0.0 && GlobalMetrics.Enstrophy > 0.0) ? 0 : 1;

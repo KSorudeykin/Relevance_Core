@@ -26,6 +26,16 @@ alignas(64) Kolmogorov::VelocityStripPacket g_InNorthVel; // Incoming North neig
 alignas(64) Kolmogorov::VelocityStripPacket g_InWestVel;  // Incoming West neighbor 3-cell velocity ghost strip
 alignas(64) Kolmogorov::VelocityStripPacket g_InEastVel;  // Incoming East neighbor 3-cell velocity ghost strip
 
+//---------------------------------
+// Propagates cluster-wide --max-sec cutoff signal received from a neighbor velocity halo packet
+inline void LatchIncomingStopSignal(const Kolmogorov::VelocityStripPacket& Pkt)
+{
+    if ((Pkt.DirectionTag & Kolmogorov::kStopSignalFlag) != 0U)
+    {
+        __atomic_store_n(&Kolmogorov::g_LocalStopStep, Pkt.ReservedPad, __ATOMIC_RELEASE);
+        __atomic_store_n(&Kolmogorov::g_ClusterStopRequested, 1U, __ATOMIC_RELEASE);
+    }
+}
 } // namespace
 
 namespace Kolmogorov
@@ -58,6 +68,9 @@ void CompleteVelocityBoundaryHalos(const TileTopology& Tile)
             g_SouthVelChan.WaitSendComplete();
             g_NorthVelChan.WaitSendComplete();
         }
+
+        LatchIncomingStopSignal(g_InSouthVel);
+        LatchIncomingStopSignal(g_InNorthVel);
 
         for (uint32_t g = 0; g < kGhost; g++) // Ghost cell offset index
         {
@@ -107,6 +120,9 @@ void CompleteVelocityBoundaryHalos(const TileTopology& Tile)
             g_WestVelChan.WaitSendComplete();
             g_EastVelChan.WaitSendComplete();
         }
+
+        LatchIncomingStopSignal(g_InWestVel);
+        LatchIncomingStopSignal(g_InEastVel);
 
         for (uint32_t g = 0; g < kGhost; g++) // Ghost cell offset index
         {

@@ -56,20 +56,24 @@ void PostVelocityBoundaryHalos(const TileTopology& Tile)
     const double* __restrict__ U = g_U; // Horizontal velocity component at cell c
     const double* __restrict__ V = g_V; // Vertical velocity component at cell c
 
-    uint32_t LocalNx = Tile.LocalNx; // Interior X width of the local rank tile
-    uint32_t LocalNy = Tile.LocalNy; // Interior Y height of the local rank tile
+    uint32_t LocalNx  = Tile.LocalNx;                                                                      // Interior X width of the local rank tile
+    uint32_t LocalNy  = Tile.LocalNy;                                                                      // Interior Y height of the local rank tile
+    uint32_t StopBits = (__atomic_load_n(&g_ClusterStopRequested, __ATOMIC_ACQUIRE) != 0U) ? kStopSignalFlag : 0U; // High bit propagating cluster stop signal
+    uint32_t StopStep = __atomic_load_n(&g_LocalStopStep, __ATOMIC_ACQUIRE);                               // Target stop step broadcast to neighbors
 
     if (Tile.Py > 1U)
     {
-        uint32_t NsDoubles = kGhost * LocalNx;                         // Number of double elements per N/S velocity component strip
-        uint32_t NsBytes   = VelocityPacketWireBytes(NsDoubles);       // Active wire byte length of N/S velocity halo packet
+        uint32_t NsDoubles = kGhost * LocalNx;                   // Number of double elements per N/S velocity component strip
+        uint32_t NsBytes   = VelocityPacketWireBytes(NsDoubles); // Active wire byte length of N/S velocity halo packet
 
         g_OutSouthVel.SourceRank   = Tile.RankId;
-        g_OutSouthVel.DirectionTag = 1U;
+        g_OutSouthVel.DirectionTag = 1U | StopBits;
         g_OutSouthVel.ElementCount = NsDoubles;
+        g_OutSouthVel.ReservedPad  = StopStep;
         g_OutNorthVel.SourceRank   = Tile.RankId;
-        g_OutNorthVel.DirectionTag = 2U;
+        g_OutNorthVel.DirectionTag = 2U | StopBits;
         g_OutNorthVel.ElementCount = NsDoubles;
+        g_OutNorthVel.ReservedPad  = StopStep;
 
         for (uint32_t g = 0; g < kGhost; g++) // Ghost cell offset index
         {
@@ -95,15 +99,17 @@ void PostVelocityBoundaryHalos(const TileTopology& Tile)
 
     if (Tile.Px > 1U)
     {
-        uint32_t EwDoubles = kGhost * LocalNy;                         // Number of double elements per E/W velocity component strip
-        uint32_t EwBytes   = VelocityPacketWireBytes(EwDoubles);       // Active wire byte length of E/W velocity halo packet
+        uint32_t EwDoubles = kGhost * LocalNy;                   // Number of double elements per E/W velocity component strip
+        uint32_t EwBytes   = VelocityPacketWireBytes(EwDoubles); // Active wire byte length of E/W velocity halo packet
 
         g_OutWestVel.SourceRank   = Tile.RankId;
-        g_OutWestVel.DirectionTag = 3U;
+        g_OutWestVel.DirectionTag = 3U | StopBits;
         g_OutWestVel.ElementCount = EwDoubles;
+        g_OutWestVel.ReservedPad  = StopStep;
         g_OutEastVel.SourceRank   = Tile.RankId;
-        g_OutEastVel.DirectionTag = 4U;
+        g_OutEastVel.DirectionTag = 4U | StopBits;
         g_OutEastVel.ElementCount = EwDoubles;
+        g_OutEastVel.ReservedPad  = StopStep;
 
         for (uint32_t g = 0; g < kGhost; g++) // Ghost cell offset index
         {

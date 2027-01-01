@@ -20,17 +20,18 @@
 #   - 1000-VM ~15-Min Run (25x40 = 1000 VMs):-Px 25 -Py 40 -Nx 16000 -Ny 16000 -Steps 12800
 
 param(
-    [int]$Px = 3,
-    [int]$Py = 5,
-    [int]$Nx = 1920,
-    [int]$Ny = 1920,
-    [int]$Steps = 12800,
+    [int]$Px = 2,
+    [int]$Py = 2,
+    [int]$Nx = 512,
+    [int]$Ny = 512,
+    [int]$Steps = 200,
+    [int]$MaxSec = 0,
     [int]$Workers = 0,
     [string]$Location = "polandcentral",
     [string]$VmSize = "Standard_D4s_v5",
     [string]$AdminUser = "azureuser",
     [string]$SshKeyPath = "$env:USERPROFILE\.ssh\id_rsa.pub",
-    [string]$RepoUrl = "https://github.com",
+    [string]$RepoUrl = "https://github.com/KSorudeykin/Relevance_Core",
     [string]$Branch = "main",
     [int]$ProvisionBatchSize = 25,
     [switch]$KeepResources
@@ -66,7 +67,7 @@ $sshOpts = @(
 )
 
 Write-Host "==================================================================" -ForegroundColor Cyan
-Write-Host " Azure HPC Cluster Test: ${Px}x${Py} ($rankCount VMs) | Grid: ${Nx}x${Ny} | Steps: $Steps" -ForegroundColor Cyan
+Write-Host " Azure HPC Cluster Test: ${Px}x${Py} ($rankCount VMs) | Grid: ${Nx}x${Ny} | Steps: $Steps | MaxSec: $MaxSec" -ForegroundColor Cyan
 Write-Host " Resource Group: $resourceGroup | Logs: $logDir" -ForegroundColor Cyan
 Write-Host "==================================================================" -ForegroundColor Cyan
 
@@ -90,10 +91,10 @@ try {
         -Branch $Branch `
         -LogDir $logDir
 
-    # Stage 3: Launch managed Px x Py distributed computation with live Rank 0 progress streaming
+    # Stage 3: Launch managed Px x Py distributed computation with live progress streaming
     $computeStart = Get-Date
     $computeSw    = [System.Diagnostics.Stopwatch]::StartNew()
-    Write-Host ("`n[Stage 3/4] [{0}] Running {1}x{2} ({3}-Rank) Kolmogorov Cluster ({4}x{5}, Steps={6}, Workers={7})..." -f $computeStart.ToString("yyyy-MM-dd HH:mm:ss"), $Px, $Py, $rankCount, $Nx, $Ny, $Steps, $Workers) -ForegroundColor Cyan
+    Write-Host ("`n[Stage 3/4] [{0}] Running {1}x{2} ({3}-Rank) Kolmogorov Cluster ({4}x{5}, Steps={6}, MaxSec={7}, Workers={8})..." -f $computeStart.ToString("yyyy-MM-dd HH:mm:ss"), $Px, $Py, $rankCount, $Nx, $Ny, $Steps, $MaxSec, $Workers) -ForegroundColor Cyan
 
     $runJobs = @()
     for ($r = 0; $r -lt $rankCount; $r++) {
@@ -114,7 +115,7 @@ try {
 
         $target    = "${AdminUser}@$($nodes[$r].PublicIp)"
         $vmName    = $nodes[$r].VmName
-        $remoteRun = "stdbuf -oL -eL ~/Relevance_Core/build/linux/examples/kolmogorov_hpc --rank=$r --ranks=$rankCount --px=$Px --py=$Py --nx=$Nx --ny=$Ny --steps=$Steps --workers=$Workers --north-ip=$northIp --east-ip=$eastIp --parent-ip=$parentIp"
+        $remoteRun = "stdbuf -oL -eL ~/Relevance_Core/build/linux/examples/kolmogorov_hpc --rank=$r --ranks=$rankCount --px=$Px --py=$Py --nx=$Nx --ny=$Ny --steps=$Steps --max-sec=$MaxSec --workers=$Workers --north-ip=$northIp --east-ip=$eastIp --parent-ip=$parentIp"
 
         $runJobs += Start-Job -ScriptBlock {
             param($RankId, $Vm, $Tgt, $Opts, $Cmd)
@@ -198,7 +199,7 @@ try {
     $physicsValid = ($hasSummary -and $keVal -gt 0 -and $ensVal -gt 0 -and $keVal -ne $nanOverflowSentinel -and $ensVal -ne $nanOverflowSentinel)
 
     Write-Host "`n==================== EVALUATION SUMMARY ====================" -ForegroundColor Cyan
-    Write-Host "Topology & Grid     : ${Px}x${Py} ($rankCount VMs) | Global ${Nx}x${Ny} | Steps=$Steps"
+    Write-Host "Topology & Grid     : ${Px}x${Py} ($rankCount VMs) | Global ${Nx}x${Ny} | Steps=$Steps | MaxSec=$MaxSec"
     Write-Host "Compute Wall Time   : $([math]::Round($computeSw.Elapsed.TotalSeconds, 2)) s"
     Write-Host "Logs Directory      : $logDir"
     Write-Host "Rank Exit Status    : $($rankCount - $failedRanks.Count) / $rankCount succeeded"

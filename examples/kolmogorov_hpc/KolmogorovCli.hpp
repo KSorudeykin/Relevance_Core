@@ -15,7 +15,7 @@
 
 //---------------------------------
 // Architectural Layer: Freestanding 2D Cartesian Torus CLI Argument Parser
-// Purpose: Parses topology, scale (--nx, --ny, --steps, --workers), and peer IP flags without CRT dependencies.
+// Purpose: Parses topology, scale (--nx, --ny, --steps, --max-sec, --workers), and peer IP flags without CRT dependencies.
 
 #ifndef KOLMOGOROV_CLI_HPP
 #define KOLMOGOROV_CLI_HPP
@@ -42,6 +42,7 @@ struct ClusterCliOptions
     uint32_t GlobalNx;         // Global domain width in grid cells (--nx=<W>, default 256)
     uint32_t GlobalNy;         // Global domain height in grid cells (--ny=<H>, default 256)
     uint32_t TimeSteps;        // Total explicit time integration steps (--steps=<S>, default 12)
+    uint32_t MaxSeconds;       // Optional wall-clock cutoff in seconds (--max-sec=<N>, 0 = infinite)
     uint32_t WorkersPerRank;   // Intra-rank worker threads (--workers=<W>, 0 = auto-detect all cores + HT)
     char     NorthPeerIp[64];  // IPv4 address of the North neighbor rank ((TileY + 1) mod Py)
     char     EastPeerIp[64];   // IPv4 address of the East neighbor rank ((TileX + 1) mod Px)
@@ -93,7 +94,7 @@ inline uint32_t ParseDecimalAt(const char* Str, uint32_t Pos)
 }
 
 //---------------------------------
-// Parses --rank, --ranks, --px, --py, --nx, --ny, --steps, --workers, and peer IP CLI flags
+// Parses --rank, --ranks, --px, --py, --nx, --ny, --steps, --max-sec, --workers, and peer IP CLI flags
 inline ClusterCliOptions ParseClusterCliOptions()
 {
     ClusterCliOptions Opts = {}; // Parsed cluster topology, scale, and neighbor IP configuration struct
@@ -106,6 +107,7 @@ inline ClusterCliOptions ParseClusterCliOptions()
     Opts.GlobalNx        = kGlobalNx;
     Opts.GlobalNy        = kGlobalNy;
     Opts.TimeSteps       = kTimeSteps;
+    Opts.MaxSeconds      = 0U; // Default 0 = infinite (no wall-clock cutoff)
     Opts.WorkersPerRank  = 0;
     CopyIpString(Opts.NorthPeerIp, "127.0.0.1", sizeof(Opts.NorthPeerIp));
     CopyIpString(Opts.EastPeerIp, "127.0.0.1", sizeof(Opts.EastPeerIp));
@@ -213,6 +215,11 @@ inline ClusterCliOptions ParseClusterCliOptions()
             {
                 Opts.TimeSteps = ParsedSteps;
             }
+        }
+
+        else if (MatchPrefix(Buf, i, "--max-sec="))
+        {
+            Opts.MaxSeconds = ParseDecimalAt(Buf, i + 10U);
         }
 
         else if (MatchPrefix(Buf, i, "--workers="))
