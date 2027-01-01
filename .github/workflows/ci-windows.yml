@@ -98,6 +98,12 @@ jobs:
           .\scripts\win64\build.ps1 -Config kolmogorov-hpc -Run
           if ($LASTEXITCODE -ne 0) { throw "Kolmogorov HPC cluster failed with exit code $LASTEXITCODE" }
 
+      - name: Build C++20 Multi-Node Visualization Stitcher & Renderer
+        shell: pwsh
+        run: |
+          .\scripts\win64\build.ps1 -Config kolmogorov-viz
+          if ($LASTEXITCODE -ne 0) { throw "KolmogorovViz build failed with exit code $LASTEXITCODE" }
+
       - name: Verify Stack Overflow PAGE_GUARD VEH Trap (0x57AC0F10)
         shell: pwsh
         run: |
