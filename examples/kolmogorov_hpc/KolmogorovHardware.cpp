@@ -128,6 +128,9 @@ bool BuildValidatedTileTopology(const ClusterCliOptions& Opts, TileTopology* Out
         ActiveWorkers = kMaxWorkersPerRank;
     }
 
+    uint32_t MaxGridDim = (Opts.GlobalNx >= Opts.GlobalNy) ? Opts.GlobalNx : Opts.GlobalNy; // Dominant global axis governing CFL stability
+    double   CflScale   = static_cast<double>(kGlobalNx) / static_cast<double>(MaxGridDim); // Grid-refinement CFL scaling factor relative to 256^2
+
     OutTile->RankId         = Opts.RankId;
     OutTile->RankCount      = Opts.RankCount;
     OutTile->Px             = Opts.Px;
@@ -145,6 +148,7 @@ bool BuildValidatedTileTopology(const ClusterCliOptions& Opts, TileTopology* Out
     OutTile->Dx             = kTwoPi / static_cast<double>(Opts.GlobalNx);
     OutTile->InvDx          = 1.0 / OutTile->Dx;
     OutTile->InvDx2         = 1.0 / (OutTile->Dx * OutTile->Dx);
+    OutTile->Dt             = (CflScale < 1.0) ? (kDt * CflScale) : kDt;
 
     if (OutTile->LocalNx > kMaxTileDim || OutTile->LocalNy > kMaxTileDim || OutTile->LocalNy < ActiveWorkers)
     {

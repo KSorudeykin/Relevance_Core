@@ -5,7 +5,7 @@
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
-//     http://apache.org/licenses/LICENSE-2.0
+//     http://apache.org
 //
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
@@ -35,6 +35,7 @@ void SolvePressureAndProject(const TileTopology& Tile, uint32_t WorkerId, uint32
     uint32_t Workers = Tile.WorkersPerRank; // Active intra-rank worker count synchronizing at barriers
     double   Dx2     = Tile.Dx * Tile.Dx;   // Squared dynamic spatial grid spacing (Dx^2)
     double   InvDx   = Tile.InvDx;          // Dynamic reciprocal spatial grid spacing (1 / Dx)
+    double   Dt      = Tile.Dt;             // CFL-scaled explicit time step size adapted to GlobalNx
 
     for (uint32_t j = JStart; j < JEnd; j++) // Grid row or secondary loop iteration index
     {
@@ -42,7 +43,7 @@ void SolvePressureAndProject(const TileTopology& Tile, uint32_t WorkerId, uint32
         {
             uint32_t c = CellIdx(i, j); // Flattened 2D grid cell offset (j * kMaxStrideX + i)
 
-            Div[c] = ((U[CellIdx(i + 1, j)] - U[CellIdx(i - 1, j)]) + (V[CellIdx(i, j + 1)] - V[CellIdx(i, j - 1)])) * (0.5 * InvDx / kDt);
+            Div[c] = ((U[CellIdx(i + 1, j)] - U[CellIdx(i - 1, j)]) + (V[CellIdx(i, j + 1)] - V[CellIdx(i, j - 1)])) * (0.5 * InvDx / Dt);
         }
     }
 
@@ -89,8 +90,8 @@ void SolvePressureAndProject(const TileTopology& Tile, uint32_t WorkerId, uint32
         {
             uint32_t c = CellIdx(i, j); // Flattened 2D grid cell offset (j * kMaxStrideX + i)
 
-            U[c] -= kDt * (P[CellIdx(i + 1, j)] - P[CellIdx(i - 1, j)]) * (0.5 * InvDx);
-            V[c] -= kDt * (P[CellIdx(i, j + 1)] - P[CellIdx(i, j - 1)]) * (0.5 * InvDx);
+            U[c] -= Dt * (P[CellIdx(i + 1, j)] - P[CellIdx(i - 1, j)]) * (0.5 * InvDx);
+            V[c] -= Dt * (P[CellIdx(i, j + 1)] - P[CellIdx(i, j - 1)]) * (0.5 * InvDx);
         }
     }
 }

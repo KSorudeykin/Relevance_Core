@@ -13,24 +13,24 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# Standalone Azure CLI Cluster Test & Evaluation Orchestrator (intentionally excluded from .vscode/tasks.json).
-# Scale Presets (see KolmogorovConfig.hpp):
+# Standalone Azure CLI Cluster Test & Evaluation Orchestrator.
+# Scale Presets:
 #   - Quick Smoke Test (2x2 = 4 VMs):        -Px 2  -Py 2  -Nx 512   -Ny 512   -Steps 200
-#   - 15-VM ~15-Min Run (3x5 = 15 VMs):      -Px 3  -Py 5  -Nx 1920  -Ny 1920  -Steps 45000
-#   - 1000-VM ~15-Min Run (25x40 = 1000 VMs):-Px 25 -Py 40 -Nx 16000 -Ny 16000 -Steps 43000
+#   - 15-VM ~15-Min Run (3x5 = 15 VMs):      -Px 3  -Py 5  -Nx 1920  -Ny 1920  -Steps 12800
+#   - 1000-VM ~15-Min Run (25x40 = 1000 VMs):-Px 25 -Py 40 -Nx 16000 -Ny 16000 -Steps 12800
 
 param(
     [int]$Px = 3,
     [int]$Py = 5,
     [int]$Nx = 1920,
     [int]$Ny = 1920,
-    [int]$Steps = 45000,
+    [int]$Steps = 12800,
     [int]$Workers = 0,
-    [string]$Location = "eastus",
+    [string]$Location = "polandcentral",
     [string]$VmSize = "Standard_D4s_v5",
     [string]$AdminUser = "azureuser",
     [string]$SshKeyPath = "$env:USERPROFILE\.ssh\id_rsa.pub",
-    [string]$RepoUrl = "https://github.com/KSorudeykin/Relevance_Core/",
+    [string]$RepoUrl = "https://github.com",
     [string]$Branch = "main",
     [int]$ProvisionBatchSize = 25,
     [switch]$KeepResources
@@ -90,8 +90,10 @@ try {
         -Branch $Branch `
         -LogDir $logDir
 
-    # Stage 3: Launch managed Px x Py distributed computation
-    Write-Host "`n[Stage 3/4] Running ${Px}x${Py} ($rankCount-Rank) Kolmogorov Turbulence Cluster (${Nx}x${Ny}, Steps=$Steps, Workers=$Workers)..." -ForegroundColor Cyan
+    # Stage 3: Launch managed Px x Py distributed computation with live Rank 0 progress streaming
+    $computeStart = Get-Date
+    $computeSw    = [System.Diagnostics.Stopwatch]::StartNew()
+    Write-Host ("`n[Stage 3/4] [{0}] Running {1}x{2} ({3}-Rank) Kolmogorov Cluster ({4}x{5}, Steps={6}, Workers={7})..." -f $computeStart.ToString("yyyy-MM-dd HH:mm:ss"), $Px, $Py, $rankCount, $Nx, $Ny, $Steps, $Workers) -ForegroundColor Cyan
 
     $runJobs = @()
     for ($r = 0; $r -lt $rankCount; $r++) {
@@ -112,33 +114,69 @@ try {
 
         $target    = "${AdminUser}@$($nodes[$r].PublicIp)"
         $vmName    = $nodes[$r].VmName
-        $remoteRun = "~/Relevance_Core/build/linux/examples/kolmogorov_hpc --rank=$r --ranks=$rankCount --px=$Px --py=$Py --nx=$Nx --ny=$Ny --steps=$Steps --workers=$Workers --north-ip=$northIp --east-ip=$eastIp --parent-ip=$parentIp"
+        $remoteRun = "stdbuf -oL -eL ~/Relevance_Core/build/linux/examples/kolmogorov_hpc --rank=$r --ranks=$rankCount --px=$Px --py=$Py --nx=$Nx --ny=$Ny --steps=$Steps --workers=$Workers --north-ip=$northIp --east-ip=$eastIp --parent-ip=$parentIp"
 
         $runJobs += Start-Job -ScriptBlock {
             param($RankId, $Vm, $Tgt, $Opts, $Cmd)
-            $out = & ssh @Opts $Tgt $Cmd 2>&1
+            $lines = New-Object System.Collections.Generic.List[string]
+            & ssh @Opts $Tgt $Cmd 2>&1 | ForEach-Object {
+                $line = $_.ToString()
+                $lines.Add($line)
+                Write-Output $line
+            }
             [PSCustomObject]@{
-                RankId   = $RankId
-                VmName   = $Vm
-                ExitCode = $LASTEXITCODE
-                Output   = ($out -join "`n")
+                __IsSummary = $true
+                RankId      = $RankId
+                VmName      = $Vm
+                ExitCode    = $LASTEXITCODE
+                Output      = ($lines -join "`n")
             }
         } -ArgumentList $r, $vmName, $target, $sshOpts, $remoteRun
     }
 
-    Wait-Job -Job $runJobs | Out-Null
+    $runResults = @()
+    $heartbeatTick = 0
+    while ($runJobs.Count -gt 0) {
+        $stillRunning = @()
+        foreach ($job in $runJobs) {
+            $items = Receive-Job -Job $job
+            foreach ($item in $items) {
+                if ($null -ne $item -and $item.PSObject.Properties['__IsSummary']) {
+                    $runResults += $item
+                }
+                elseif ($null -ne $item) {
+                    Write-Host $item
+                }
+            }
+
+            if ($job.State -eq "Running" -or $job.State -eq "NotStarted") {
+                $stillRunning += $job
+            }
+            else {
+                Remove-Job -Job $job -Force
+            }
+        }
+
+        $runJobs = $stillRunning
+        if ($runJobs.Count -gt 0) {
+            Start-Sleep -Seconds 2
+            $heartbeatTick += 2
+            if (($heartbeatTick % 30) -eq 0) {
+                Write-Host ("  [Cluster Heartbeat] Elapsed: {0:N0}s | Active VMs remaining: {1} / {2}" -f $computeSw.Elapsed.TotalSeconds, $runJobs.Count, $rankCount) -ForegroundColor DarkCyan
+            }
+        }
+    }
+
+    $computeSw.Stop()
+    $computeEnd = Get-Date
+    Write-Host ("  [{0}] Distributed computation finished in {1:N2}s." -f $computeEnd.ToString("yyyy-MM-dd HH:mm:ss"), $computeSw.Elapsed.TotalSeconds) -ForegroundColor Cyan
 
     # Stage 4: Collect logs & evaluate cluster results
     Write-Host "`n[Stage 4/4] Collecting node logs and evaluating cluster output..." -ForegroundColor Cyan
 
-    $runResults = @()
-    foreach ($job in $runJobs) {
-        $res = Receive-Job -Job $job
-        Remove-Job -Job $job
-
+    foreach ($res in $runResults) {
         $runLogPath = Join-Path $logDir "run_rank_$($res.RankId).log"
         Set-Content -Path $runLogPath -Value $res.Output -Encoding UTF8
-        $runResults += $res
     }
 
     $runResults  = $runResults | Sort-Object RankId
@@ -149,26 +187,30 @@ try {
     Write-Host $rank0Output
 
     $hasSummary = ($rank0Output -match 'Distributed Kolmogorov Turbulence \(')
-    $keVal      = 0L
-    $ensVal     = 0L
+    [uint64]$keVal  = 0
+    [uint64]$ensVal = 0
     if ($rank0Output -match 'Global Kinetic Energy \(x10\^6\):\s*(\d+)\s*\|\s*Global Enstrophy Omega \(x10\^6\):\s*(\d+)') {
-        $keVal  = [int64]$Matches[1]
-        $ensVal = [int64]$Matches[2]
+        $keVal  = [uint64]$Matches[1]
+        $ensVal = [uint64]$Matches[2]
     }
+
+    $nanOverflowSentinel = [uint64]9223372036854775808
+    $physicsValid = ($hasSummary -and $keVal -gt 0 -and $ensVal -gt 0 -and $keVal -ne $nanOverflowSentinel -and $ensVal -ne $nanOverflowSentinel)
 
     Write-Host "`n==================== EVALUATION SUMMARY ====================" -ForegroundColor Cyan
     Write-Host "Topology & Grid     : ${Px}x${Py} ($rankCount VMs) | Global ${Nx}x${Ny} | Steps=$Steps"
+    Write-Host "Compute Wall Time   : $([math]::Round($computeSw.Elapsed.TotalSeconds, 2)) s"
     Write-Host "Logs Directory      : $logDir"
     Write-Host "Rank Exit Status    : $($rankCount - $failedRanks.Count) / $rankCount succeeded"
     Write-Host "Kinetic Energy x10^6: $keVal"
     Write-Host "Enstrophy x10^6     : $ensVal"
 
-    if ($failedRanks.Count -gt 0 -or -not $hasSummary -or $keVal -le 0 -or $ensVal -le 0) {
+    if ($failedRanks.Count -gt 0 -or -not $physicsValid) {
         foreach ($fr in $failedRanks) {
             Write-Host "`n--- FAILED RANK $($fr.RankId) ($($fr.VmName) | Exit: $($fr.ExitCode)) ---" -ForegroundColor Red
             Write-Host $fr.Output -ForegroundColor Red
         }
-        throw "Cluster evaluation failed."
+        throw "Cluster evaluation failed (PhysicsValid=$physicsValid)."
     }
 
     Write-Host "VERDICT             : FLYING SHIT - All $rankCount Azure nodes compiled, coupled, and reduced cleanly!" -ForegroundColor Green

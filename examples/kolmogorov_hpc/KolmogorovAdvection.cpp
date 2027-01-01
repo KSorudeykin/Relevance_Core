@@ -64,6 +64,7 @@ void ComputeAdvectionDiffusionBlock(const TileTopology& Tile, uint32_t IStart, u
     double Dx     = Tile.Dx;     // Dynamic physical grid cell spacing (2*pi / GlobalNx)
     double InvDx  = Tile.InvDx;  // Dynamic reciprocal spatial grid spacing (1 / Dx)
     double InvDx2 = Tile.InvDx2; // Dynamic reciprocal squared grid spacing (1 / Dx^2)
+    double Dt     = Tile.Dt;     // CFL-scaled explicit time step size adapted to GlobalNx
 
     for (uint32_t j = JStart; j < JEnd; j++) // Grid row or secondary loop iteration index
     {
@@ -115,8 +116,8 @@ void ComputeAdvectionDiffusionBlock(const TileTopology& Tile, uint32_t IStart, u
             double lapV = (V[CellIdx(i - 1, j)] + V[CellIdx(i + 1, j)] + V[CellIdx(i, j - 1)] + V[CellIdx(i, j + 1)] - 4.0 * v) *
                           InvDx2; // 4th-order finite-difference Laplacian of vertical velocity V
 
-            U1[c] = u + kDt * (-(u * ux + v * uy) + kViscosity * lapU + force);
-            V1[c] = v + kDt * (-(u * vx + v * vy) + kViscosity * lapV);
+            U1[c] = u + Dt * (-(u * ux + v * uy) + kViscosity * lapU + force);
+            V1[c] = v + Dt * (-(u * vx + v * vy) + kViscosity * lapV);
         }
     }
 }

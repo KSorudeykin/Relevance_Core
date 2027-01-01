@@ -90,9 +90,12 @@ function New-AzureHpcClusterNodes {
     foreach ($entry in $vmNetJson) {
         $name = $entry.virtualMachine.name
         if ($name -match '^hpc-rank-(\d+)$') {
-            $idx = [int]$Matches[1]
-            $privateIps[$idx] = $entry.virtualMachine.network.privateIpAddresses[0]
-            $publicIps[$idx]  = $entry.virtualMachine.network.publicIpAddresses[0]
+            $idx     = [int]$Matches[1]
+            $privObj = $entry.virtualMachine.network.privateIpAddresses[0]
+            $pubObj  = $entry.virtualMachine.network.publicIpAddresses[0]
+
+            $privateIps[$idx] = if ($privObj -is [string]) { $privObj } else { [string]$privObj.ipAddress }
+            $publicIps[$idx]  = if ($pubObj -is [string]) { $pubObj } else { [string]$pubObj.ipAddress }
         }
     }
 
@@ -104,8 +107,8 @@ function New-AzureHpcClusterNodes {
         $nodes += [PSCustomObject]@{
             RankId    = $r
             VmName    = "hpc-rank-$r"
-            PrivateIp = $privateIps[$r]
-            PublicIp  = $publicIps[$r]
+            PrivateIp = $privateIps[$r].Trim()
+            PublicIp  = $publicIps[$r].Trim()
         }
     }
 

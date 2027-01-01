@@ -44,6 +44,7 @@ struct TileTopology
     double   Dx;             // Uniform physical spatial grid cell spacing (2*pi / GlobalNx)
     double   InvDx;          // Reciprocal spatial grid spacing (1 / Dx)
     double   InvDx2;         // Reciprocal squared spatial grid cell spacing (1 / Dx^2)
+    double   Dt;             // CFL-scaled explicit time step size adapted to GlobalNx
 };
 
 // Per-worker horizontal row slice, execution duration, and local turbulence diagnostic outputs

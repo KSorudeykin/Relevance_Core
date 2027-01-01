@@ -181,6 +181,20 @@
             "command": ".\\scripts\\win64\\verify_all.ps1",
             "group": "test",
             "problemMatcher": []
+        },
+        {
+            "label": "Run Azure Cluster: Smoke Test (4 VMs)",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\azure_cluster_launch.ps1 -Px 2 -Py 2 -Nx 512 -Ny 512 -Steps 200",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Azure Cluster: 15-Min HPC (15 VMs)",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\azure_cluster_launch.ps1 -Px 3 -Py 5 -Nx 1920 -Ny 1920 -Steps 4800",
+            "group": "test",
+            "problemMatcher": []
         }
     ]
 }
