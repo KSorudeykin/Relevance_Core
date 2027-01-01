@@ -26,7 +26,7 @@ constexpr size_t kPageBytes            = 4096ULL;                          // Ha
 constexpr size_t kHeaderPageBytes      = 4096ULL;                          // 4 KB readable metadata page
 constexpr size_t kGuardPageBytes       = 12288ULL;                         // 12 KB Guard
 constexpr size_t kNoAccessBytes        = 4096ULL;                          // 4 KB NoAccess
-constexpr size_t kTotalTailGuardBytes  = kGuardPageBytes + kNoAccessBytes; // Combined 16 KB tail guard region (4 KB Guard + 12 KB NoAccess)
+constexpr size_t kTotalTailGuardBytes  = kGuardPageBytes + kNoAccessBytes; // Combined 16 KB tail guard region (12 KB Guard + 4 KB NoAccess)
 constexpr uint32_t kHeapMagicAllocated = 0x51AB51ABU; // Magic signature (0x51AB51AB) marking an active guarded heap block
 constexpr uint32_t kHeapMagicFreed     = 0xF3EEF3EEU; // Poison signature (0xF3EEF3EE) trapping double-free and UAF
 
@@ -103,8 +103,8 @@ extern "C"
         }
 
         uint8_t* PayloadPageStart = RawBase + kHeaderPageBytes;           // Virtual address immediately following the 4 KB header page
-        uint8_t* GuardZoneStart   = PayloadPageStart + PayloadPagesBytes; // Virtual address of the 4 KB one-shot PAGE_GUARD tripwire
-        uint8_t* NoAccessStart    = GuardZoneStart + kGuardPageBytes;     // Virtual address of the 12 KB PAGE_NOACCESS hard trap zone
+        uint8_t* GuardZoneStart   = PayloadPageStart + PayloadPagesBytes; // Virtual address of the 12 KB PAGE_GUARD tripwire
+        uint8_t* NoAccessStart    = GuardZoneStart + kGuardPageBytes;     // Virtual address of the 4 KB PAGE_NOACCESS hard trap zone
 
         OsAPI::ProtectPages(GuardZoneStart, kGuardPageBytes, OsAPI::PageProtect::Guard);
         OsAPI::ProtectPages(NoAccessStart, kNoAccessBytes, OsAPI::PageProtect::NoAccess);

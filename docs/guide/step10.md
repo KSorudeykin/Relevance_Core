@@ -45,7 +45,7 @@ void ProducerTask(void*)
 
 void MuxTask(void*)
 {
-    IChannelSelectable* Watched = { &g_DataChan, &g_StopChan };
+    IChannelSelectable* Watched[2] = { &g_DataChan, &g_StopChan };
 
     while (true)
     {

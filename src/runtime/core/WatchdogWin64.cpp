@@ -47,7 +47,7 @@ void Watchdog::CalibrateTscFrequency()
     uint64_t ElapsedUs = (EndUs > StartUs) ? (EndUs - StartUs) : 1ULL; // Elapsed wall-clock duration in microseconds
 
     uint64_t ElapsedTsc =
-        (EndTsc > StartTsc) ? (EndTsc - StartTsc) : 1000ULL; // Elapsed RDTSC cycles measured across the 20 ms calibration window
+        (EndTsc > StartTsc) ? (EndTsc - StartTsc) : 1000ULL; // Elapsed RDTSC cycles measured across the 5 ms calibration window
 
     this->TscTicksPerUs = ElapsedTsc / ElapsedUs;
 
