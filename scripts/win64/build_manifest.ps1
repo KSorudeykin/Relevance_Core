@@ -37,6 +37,7 @@ $runtimeSources = @(
     "src/runtime/arch/win64/OsAPIWin64Thread.cpp",
     "src/runtime/arch/win64/OsAPIWin64Sync.cpp",
     "src/runtime/arch/win64/OsAPIWin64Ipc.cpp",
+    "src/runtime/arch/win64/OsAPIWin64File.cpp",
     "src/runtime/arch/win64/OsAPIWin64Net.cpp",
     "src/runtime/arch/win64/OsAPIWin64RioSetup.cpp",
     "src/runtime/arch/win64/OsAPIWin64RioOps.cpp",
@@ -86,6 +87,7 @@ $kolmogorovSources = @(
     "examples/kolmogorov_hpc/KolmogorovProjection.cpp",
     "examples/kolmogorov_hpc/KolmogorovArena.cpp",
     "examples/kolmogorov_hpc/KolmogorovDiagnostics.cpp",
+    "examples/kolmogorov_hpc/KolmogorovVizExport.cpp",
     "examples/kolmogorov_hpc/KolmogorovWorker.cpp",
     "examples/kolmogorov_hpc/KolmogorovHardware.cpp",
     "examples/kolmogorov_hpc/KolmogorovReport.cpp",
@@ -109,4 +111,4 @@ $exampleSources = @(
     "examples/navier_stokes/NavierStokesMain.cpp"
 ) + $kolmogorovSources
 
-$excludeList = "OsAPI,OsAPIWin64Memory,OsAPIWin64Thread,OsAPIWin64Sync,OsAPIWin64Ipc,OsAPIWin64Net,OsAPIWin64RioSetup,OsAPIWin64RioOps,Win32ABI,Win32NetABI,Win64NetInternal,ExceptionABI,CrtStubs,SlabAllocator,TaskAndWorker,TaskMutex,TaskSync,TaskChannel,TaskChannelQueue,TaskChannelBlocking,TaskChannelSelect,ProcessGroup,SharedRingChannel,NetRingChannel,CartesianTorusMesh,BinomialTreeReduce,KolmogorovCli,SchedulingDiscipline,TriangularQueue,WatchdogWin64,WatchdogPreemptWin64,SchedulerBootstrap,SchedulerEngine,SchedulerExecution,SchedulerTelemetry,NumaCluster,ConsoleLogger,switch_win64"
+$excludeList = "OsAPI,OsAPIWin64Memory,OsAPIWin64Thread,OsAPIWin64Sync,OsAPIWin64Ipc,OsAPIWin64File,OsAPIWin64Net,OsAPIWin64RioSetup,OsAPIWin64RioOps,Win32ABI,Win32NetABI,Win64NetInternal,ExceptionABI,CrtStubs,SlabAllocator,TaskAndWorker,TaskMutex,TaskSync,TaskChannel,TaskChannelQueue,TaskChannelBlocking,TaskChannelSelect,ProcessGroup,SharedRingChannel,NetRingChannel,CartesianTorusMesh,BinomialTreeReduce,KolmogorovCli,KolmogorovVizExport,SchedulingDiscipline,TriangularQueue,WatchdogWin64,WatchdogPreemptWin64,SchedulerBootstrap,SchedulerEngine,SchedulerExecution,SchedulerTelemetry,NumaCluster,ConsoleLogger,switch_win64"

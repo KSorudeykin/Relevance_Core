@@ -1,4 +1,4 @@
-# Relevance Core â€” Cross-Platform Zero-CRT NUMA Cooperative-Preemptive User-Space Runtime
+# Relevance Core  - Cross-Platform Zero-CRT NUMA Cooperative-Preemptive User-Space Runtime
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE)
 [![Windows x64 Zero-CRT CI](https://github.com/KSorudeykin/Relevance_Core/actions/workflows/ci-windows.yml/badge.svg)](https://github.com/KSorudeykin/Relevance_Core/actions/workflows/ci-windows.yml)
@@ -22,7 +22,7 @@ A dependency-free, Zero-CRT (`-nostdlib` on Windows) C++20 and x86-64 assembly u
 * **Unified Cross-Platform OS Layer (`OsAPI`):**
   * **Windows x64 (`src/runtime/arch/win64/`):** 100% Zero-CRT (`-nostdlib`, `-Wl,-e,mainCRTStartup`), binding directly to `kernel32.dll`, `ntdll.dll`, `synchronization.dll`, and `ws2_32.dll` (`VirtualAllocExNuma`, `MEM_LARGE_PAGES`, `WaitOnAddress`, `CreateWaitableTimerExW`, `CreateJobObjectW`, `CreateFileMappingW`, `NtTerminateProcess`, and Winsock2 Registered I/O `RIO` rings).
   * **GNU/Linux x86_64 (`src/runtime/arch/gnulinux64/`):** Direct POSIX/Linux backend using `mmap` + `SYS_mbind`, `MAP_HUGETLB`, `mprotect`, `SYS_futex`, `timerfd_create`, `sigaltstack` + `SIGSEGV`, `fork`/`execv` + `PR_SET_PDEATHSIG`, `shm_open`, dynamic `dlopen("libibverbs.so.1")` InfiniBand/RoCEv2 RDMA Queue Pairs, and `io_uring` `SQPOLL` fixed-buffer rings.
-* **Zero-MPI Distributed 1,000+ Node HPC Cluster Transport (`NetRingChannel<T>`):** Scales from 2 to 1,024 nodes using **2D Cartesian Torus (`Px × Py`) tile decomposition**, **4-way (`North`, `South`, `East`, `West`) overlapped halo exchanges**, **two-level local-sweep Pressure-Poisson projection**, and **$\mathcal{O}(\log_2 N)$ Binomial Tree reductions** over hardware RDMA, `io_uring` `SQPOLL`, or Winsock2 `RIO`.
+* **Zero-MPI Distributed 1,000+ Node HPC Cluster Transport (`NetRingChannel<T>`):** Scales from 2 to 1,024 nodes using **2D Cartesian Torus (`Px x Py`) tile decomposition**, **4-way (`North`, `South`, `East`, `West`) overlapped halo exchanges**, **two-level local-sweep Pressure-Poisson projection**, and **$\mathcal{O}(\log_2 N)$ Binomial Tree reductions** over hardware RDMA, `io_uring` `SQPOLL`, or Winsock2 `RIO`.
 * **CET-Safe x64 Context Switching (`switch_win64.S` & `switch_gnulinux64.S`):** Preserves ABI-specific callee-saved registers, `MXCSR`, and Windows TEB stack bounds (`gs:[0x08]`, `gs:[0x10]`, `gs:[0x1478]`) via standard `ret` without `SuspendThread` or `NtContinue`.
 * **Cross-Core C++ Exception Migration (`ExceptionABI.hpp`):** Swaps Itanium C++ ABI thread-local exception state (`__cxa_get_globals()`) across context switches so tasks can throw, sleep mid-`catch` across work-stealing cores, and rethrow safely on both OSes.
 * **Cooperative Safepoint Preemption:** High-resolution watchdog timer signals an L1 flag; tasks yield cleanly at `SchedulerEngine::Safepoint()` checkpoints (~0.5 ns fast path) or optional `-finstrument-functions` prologues while honoring per-task `PreemptDisabled` and active C++ stack unwinding.
@@ -44,5 +44,5 @@ See **[docs/BUILD_AND_BENCHMARKS.md](docs/BUILD_AND_BENCHMARKS.md)** for individ
 
 ## License
 
-Copyright © 2026 **Kirill Sorudeykin**.  
+Copyright (c) 2026 **Kirill Sorudeykin**.  
 Licensed under the [Apache License, Version 2.0](LICENSE).

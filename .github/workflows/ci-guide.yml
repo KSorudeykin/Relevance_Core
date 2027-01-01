@@ -55,6 +55,7 @@ jobs:
             "src/runtime/arch/win64/OsAPIWin64Thread.cpp",
             "src/runtime/arch/win64/OsAPIWin64Sync.cpp",
             "src/runtime/arch/win64/OsAPIWin64Ipc.cpp",
+            "src/runtime/arch/win64/OsAPIWin64File.cpp",
             "src/runtime/arch/win64/OsAPIWin64Net.cpp",
             "src/runtime/arch/win64/OsAPIWin64RioSetup.cpp",
             "src/runtime/arch/win64/OsAPIWin64RioOps.cpp",

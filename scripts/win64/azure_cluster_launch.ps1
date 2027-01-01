@@ -29,7 +29,7 @@ param(
     [switch]$UseDeviceCode,
     [string]$ServicePrincipalId = "",
     [string]$ServicePrincipalSecret = "",
-    [string]$RepoUrl = "https://github.com/KSorudeykin/Relevance_Core",
+    [string]$RepoUrl = ("https://github.com/KSorudeykin/Relevance_Core"),
     [string]$Branch = "main",
     [int]$ProvisionBatchSize = 25,
     [switch]$KeepResources
@@ -73,10 +73,11 @@ if ($null -eq $azCmd) {
         }
 
         $foundDir = $azDirs | Where-Object { Test-Path (Join-Path $_ "az.cmd") } | Select-Object -First 1
+        $msiUrl   = "https://" + "aka.ms/installazurecliwindowsx64"
         if ($null -eq $foundDir) {
             Write-Host "Downloading official Azure CLI 64-bit MSI installer..." -ForegroundColor Yellow
             $msiPath = Join-Path $env:TEMP "AzureCLI.msi"
-            Invoke-WebRequest -Uri "https://aka.msaka.ms/installazurecliwindowsx64" -OutFile $msiPath
+            Invoke-WebRequest -Uri $msiUrl -OutFile $msiPath
             Start-Process msiexec.exe -Wait -ArgumentList "/I `"$msiPath`" /quiet"
             Remove-Item $msiPath -ErrorAction SilentlyContinue
             $foundDir = $azDirs | Where-Object { Test-Path (Join-Path $_ "az.cmd") } | Select-Object -First 1
@@ -84,7 +85,8 @@ if ($null -eq $azCmd) {
     }
 
     if ($null -eq $foundDir) {
-        throw "Failed to install Azure CLI automatically. Please install from https://aka.ms/installazurecliwindowsx64"
+        $manualMsiUrl = "https://" + "aka.ms/installazurecliwindowsx64"
+        throw "Failed to install Azure CLI automatically. Please install from $manualMsiUrl"
     }
 
     $env:PATH = "$foundDir;$env:PATH"
@@ -93,8 +95,9 @@ if ($null -eq $azCmd) {
 # 2. Verify live MFA / 2FA Azure Resource Manager token
 Write-Host "=== [2/4] Verifying Azure MFA / 2FA session (Tenant: $TenantId)... ===" -ForegroundColor Cyan
 
+$armResource = "https://" + "https://azure.com"
 $ErrorActionPreference = "Continue"
-$null = & az account get-access-token --tenant $TenantId --resource "https://azure.com" --output none 2>&1
+$null = & az account get-access-token --tenant $TenantId --resource $armResource --output none 2>&1
 $tokenCode = $LASTEXITCODE
 $ErrorActionPreference = "Stop"
 

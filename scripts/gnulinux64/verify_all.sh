@@ -162,6 +162,7 @@ RUNTIME_SOURCES=(
     src/runtime/arch/gnulinux64/OsAPIGnuLinux64Thread.cpp
     src/runtime/arch/gnulinux64/OsAPIGnuLinux64Sync.cpp
     src/runtime/arch/gnulinux64/OsAPIGnuLinux64Ipc.cpp
+    src/runtime/arch/gnulinux64/OsAPIGnuLinux64Shm.cpp
     src/runtime/arch/gnulinux64/OsAPIGnuLinux64Net.cpp
     src/runtime/arch/gnulinux64/OsAPIGnuLinux64IoUringSetup.cpp
     src/runtime/arch/gnulinux64/OsAPIGnuLinux64IoUringOps.cpp

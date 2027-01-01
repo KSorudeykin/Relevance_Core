@@ -120,8 +120,12 @@ bool OpenOrCreateSharedMemory(const char* Name, size_t SizeBytes, SharedMemoryRe
 void CloseSharedMemory(SharedMemoryRegion* Region, const char* UnlinkNameOrNull);
 
 //---------------------------------
-// 7. Unbuffered Standard Output Console
+// 7. Unbuffered Standard Output Console & Binary File Export
 void WriteStdOut(const char* Text, uint32_t Length);
+
+bool CreateDirectoryRecursive(const char* DirPath);
+
+bool WriteBinaryFile(const char* Path, const void* Data, size_t SizeBytes);
 
 //---------------------------------
 // 8. Non-Blocking Cluster Network Transport (Zero-MPI HPC)

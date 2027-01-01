@@ -145,6 +145,8 @@ bool BuildValidatedTileTopology(const ClusterCliOptions& Opts, TileTopology* Out
     OutTile->WorkersPerRank = ActiveWorkers;
     OutTile->TimeSteps      = Opts.TimeSteps;
     OutTile->MaxSeconds     = Opts.MaxSeconds;
+    OutTile->VizStride      = Opts.VizStride;
+    OutTile->VizDir         = Opts.VizDir;
     OutTile->Dx             = kTwoPi / static_cast<double>(Opts.GlobalNx);
     OutTile->InvDx          = 1.0 / OutTile->Dx;
     OutTile->InvDx2         = 1.0 / (OutTile->Dx * OutTile->Dx);

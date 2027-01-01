@@ -16,70 +16,33 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/build_manifest.sh"
+
 CONFIG="${1:-release-pure}"
 RUN_FLAG="${2:-}"
-
 CXX="${CXX:-g++}"
 
-INCLUDE_DIRS=(
-    -Isrc/runtime/arch
-    -Isrc/runtime/arch/gnulinux64
-    -Isrc/runtime/core
-    -Isrc/runtime/ipc
-    -Isrc/runtime/sync
-    -Isrc/runtime/telemetry
-    -Itests/benchmarks
-    -Itests/faults
-    -Itests/unit
-    -Iexamples/basic_usage
-    -Iexamples/select_cancellation
-    -Iexamples/local_market
-    -Iexamples/navier_stokes
-    -Iexamples/kolmogorov_hpc
-)
-
-RUNTIME_SOURCES=(
-    src/runtime/arch/gnulinux64/OsAPIGnuLinux64Memory.cpp
-    src/runtime/arch/gnulinux64/OsAPIGnuLinux64Thread.cpp
-    src/runtime/arch/gnulinux64/OsAPIGnuLinux64Sync.cpp
-    src/runtime/arch/gnulinux64/OsAPIGnuLinux64Ipc.cpp
-    src/runtime/arch/gnulinux64/OsAPIGnuLinux64Net.cpp
-    src/runtime/arch/gnulinux64/OsAPIGnuLinux64IoUringSetup.cpp
-    src/runtime/arch/gnulinux64/OsAPIGnuLinux64IoUringOps.cpp
-    src/runtime/arch/gnulinux64/OsAPIGnuLinux64RdmaInit.cpp
-    src/runtime/arch/gnulinux64/OsAPIGnuLinux64RdmaHandshake.cpp
-    src/runtime/arch/gnulinux64/OsAPIGnuLinux64RdmaOps.cpp
-    src/runtime/core/TaskAndWorker.cpp
-    src/runtime/sync/TaskMutex.cpp
-    src/runtime/sync/TaskSync.cpp
-    src/runtime/core/SchedulingDiscipline.cpp
-    src/runtime/core/TriangularQueue.cpp
-    src/runtime/core/WatchdogWin64.cpp
-    src/runtime/core/WatchdogPreemptWin64.cpp
-    src/runtime/core/SchedulerBootstrap.cpp
-    src/runtime/core/SchedulerEngine.cpp
-    src/runtime/core/SchedulerExecution.cpp
-    src/runtime/telemetry/SchedulerTelemetry.cpp
-    src/runtime/core/NumaCluster.cpp
-    src/runtime/ipc/ProcessGroup.cpp
-    src/runtime/ipc/CartesianTorusMesh.cpp
-    src/runtime/arch/gnulinux64/switch_gnulinux64.S
-)
-
-TEST_SOURCES=(
-    tests/benchmarks/ChannelBenchmark.cpp
-    tests/benchmarks/BenchmarkChannelPhase.cpp
-    tests/benchmarks/BenchmarkPreemptPhase.cpp
-    tests/benchmarks/BenchmarkDisciplinePhase.cpp
-    tests/faults/FaultTests.cpp
-    tests/Main.cpp
-)
-
-EXCLUDE_LIST="OsAPI,OsAPIGnuLinux64Memory,OsAPIGnuLinux64Thread,OsAPIGnuLinux64Sync,OsAPIGnuLinux64Ipc,OsAPIGnuLinux64Net,OsAPIGnuLinux64IoUringSetup,OsAPIGnuLinux64IoUringOps,OsAPIGnuLinux64RdmaInit,OsAPIGnuLinux64RdmaHandshake,OsAPIGnuLinux64RdmaOps,GnuLinuxNetInternal,GnuLinuxRdmaABI,ExceptionABI,SlabAllocator,TaskAndWorker,TaskMutex,TaskSync,TaskChannel,TaskChannelQueue,TaskChannelBlocking,TaskChannelSelect,ProcessGroup,SharedRingChannel,NetRingChannel,CartesianTorusMesh,BinomialTreeReduce,KolmogorovCli,SchedulingDiscipline,TriangularQueue,WatchdogWin64,WatchdogPreemptWin64,SchedulerBootstrap,SchedulerEngine,SchedulerExecution,SchedulerTelemetry,NumaCluster,ConsoleLogger,switch_gnulinux64"
+if [[ "$CONFIG" == "kolmogorov-viz" ]]; then
+    OUT_DIR="build/linux/examples"
+    OUT_EXE="$OUT_DIR/kolmogorov_viz"
+    mkdir -p "$OUT_DIR"
+    "$CXX" -std=c++20 -O2 -Wall -Wextra -Iexamples/kolmogorov_hpc -Iexamples/kolmogorov_viz \
+        examples/kolmogorov_viz/VizStitcher.cpp \
+        examples/kolmogorov_viz/VizBmpCodec.cpp \
+        examples/kolmogorov_viz/VizGifCodec.cpp \
+        examples/kolmogorov_viz/VizFieldPlotters.cpp \
+        examples/kolmogorov_viz/VizChartPlotter.cpp \
+        examples/kolmogorov_viz/VizMain.cpp \
+        -o "$OUT_EXE"
+    if [[ "$RUN_FLAG" == "--run" ]]; then
+        "./$OUT_EXE"
+    fi
+    exit 0
+fi
 
 BASE_FLAGS=(-std=c++20 -mcx16 -Wall -Wextra "${INCLUDE_DIRS[@]}" -fno-rtti -fno-stack-protector -fno-tree-loop-distribute-patterns -pthread)
 LIBS=(-lpthread -lrt -ldl)
-
 SOURCES=("${RUNTIME_SOURCES[@]}" "${TEST_SOURCES[@]}")
 
 case "$CONFIG" in
@@ -152,11 +115,11 @@ case "$CONFIG" in
     kolmogorov-hpc)
         OUT_DIR="build/linux/examples"
         OUT_EXE="$OUT_DIR/kolmogorov_hpc"
-        SOURCES=("${RUNTIME_SOURCES[@]}" examples/kolmogorov_hpc/KolmogorovHalos.cpp examples/kolmogorov_hpc/KolmogorovVelComplete.cpp examples/kolmogorov_hpc/KolmogorovPressureHalos.cpp examples/kolmogorov_hpc/KolmogorovAdvection.cpp examples/kolmogorov_hpc/KolmogorovProjection.cpp examples/kolmogorov_hpc/KolmogorovArena.cpp examples/kolmogorov_hpc/KolmogorovDiagnostics.cpp examples/kolmogorov_hpc/KolmogorovWorker.cpp examples/kolmogorov_hpc/KolmogorovHardware.cpp examples/kolmogorov_hpc/KolmogorovReport.cpp examples/kolmogorov_hpc/KolmogorovRankRunner.cpp examples/kolmogorov_hpc/KolmogorovMain.cpp)
+        SOURCES=("${RUNTIME_SOURCES[@]}" "${KOLMOGOROV_SOURCES[@]}")
         MODE_FLAGS=(-O2 -s -DNDEBUG -DPURE_SAFEPOINT_BUILD -fno-omit-frame-pointer -fno-strict-aliasing)
         ;;
     *)
-        echo "Usage: $0 {debug|release|release-pure|overflow|heapoverflow|doublefree|example|select-example|isolated-example|market-example|navier-stokes|kolmogorov-hpc|unit} [--run]"
+        echo "Usage: $0 {debug|release|release-pure|overflow|heapoverflow|doublefree|example|select-example|isolated-example|market-example|navier-stokes|kolmogorov-hpc|kolmogorov-viz|unit} [--run]"
         exit 1
         ;;
 esac

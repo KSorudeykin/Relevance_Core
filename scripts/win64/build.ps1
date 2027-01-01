@@ -14,7 +14,7 @@
 # limitations under the License.
 
 param(
-    [ValidateSet("debug", "release", "release-pure", "overflow", "heapoverflow", "doublefree", "example", "select-example", "isolated-example", "market-example", "navier-stokes", "kolmogorov-hpc", "unit")]
+    [ValidateSet("debug", "release", "release-pure", "overflow", "heapoverflow", "doublefree", "example", "select-example", "isolated-example", "market-example", "navier-stokes", "kolmogorov-hpc", "kolmogorov-viz", "unit")]
     [string]$Config = "debug",
     [switch]$Run
 )
@@ -22,6 +22,27 @@ param(
 $ErrorActionPreference = "Stop"
 
 . (Join-Path $PSScriptRoot "build_manifest.ps1")
+
+if ($Config -eq "kolmogorov-viz") {
+    $outDir = "build\examples"
+    $outExe = "build/examples/kolmogorov_viz.exe"
+    New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+    $vizSources = @(
+        "examples/kolmogorov_viz/VizStitcher.cpp",
+        "examples/kolmogorov_viz/VizBmpCodec.cpp",
+        "examples/kolmogorov_viz/VizGifCodec.cpp",
+        "examples/kolmogorov_viz/VizFieldPlotters.cpp",
+        "examples/kolmogorov_viz/VizChartPlotter.cpp",
+        "examples/kolmogorov_viz/VizMain.cpp"
+    )
+    & $gpp -std=c++20 -O2 -Wall -Wextra -Iexamples/kolmogorov_hpc -Iexamples/kolmogorov_viz @vizSources -o $outExe
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($Run) {
+        & ".\$outExe"
+        Write-Host ("Exit Code: 0x{0:X}" -f $LASTEXITCODE)
+    }
+    exit 0
+}
 
 $baseFlags = @("-std=c++20", "-mcx16", "-Wall", "-Wextra") + $includeDirs + @("-fno-rtti", "-fno-stack-protector", "-fno-tree-loop-distribute-patterns", "-nostdlib", "-Wl,-e,mainCRTStartup")
 $libs      = @("-lsupc++", "-lgcc_s", "-lgcc", "-lkernel32", "-lntdll", "-lsynchronization", "-lws2_32")

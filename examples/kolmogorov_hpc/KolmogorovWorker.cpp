@@ -15,13 +15,14 @@
 
 //---------------------------------
 // Architectural Layer: Overlapped 2D Tile Worker Task & Time-Stepping Loop
-// Purpose: Orchestrates overlapped 4-way boundary/interior time steps, --max-sec cutoff, and progress telemetry.
+// Purpose: Orchestrates overlapped 4-way boundary/interior time steps, --max-sec cutoff, checked tile exports, and telemetry.
 
 #include "KolmogorovInternal.hpp"
 
 namespace
 {
 volatile uint32_t g_MaxSecCutoffReached = 0U; // Atomic rank-wide flag set when --max-sec wall-clock limit expires
+volatile uint32_t g_VizWriteError       = 0U; // Atomic rank-wide flag set if ExportRankTileSnapshot fails
 } // namespace
 
 namespace Kolmogorov
@@ -39,6 +40,7 @@ void KolmogorovSlabWorker(void* Arg)
     if (Slab->WorkerId == 0U)
     {
         __atomic_store_n(&g_MaxSecCutoffReached, 0U, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_VizWriteError, 0U, __ATOMIC_RELEASE);
     }
 
     uint32_t LocalSense = 0;                   // Per-worker sense-reversing barrier phase flag
@@ -58,6 +60,11 @@ void KolmogorovSlabWorker(void* Arg)
         PostVelocityBoundaryHalos(Tile);
 
         CompleteVelocityBoundaryHalos(Tile);
+
+        if (Tile.VizStride > 0U && !ExportRankTileSnapshot(Tile, Tile.VizDir, 0U, 0ULL))
+        {
+            __atomic_store_n(&g_VizWriteError, 1U, __ATOMIC_RELEASE);
+        }
     }
 
     RankBarrierWait(&LocalSense, Workers);
@@ -80,6 +87,11 @@ void KolmogorovSlabWorker(void* Arg)
 
     for (uint32_t Step = 0; Step < Tile.TimeSteps; Step++) // Current simulation or iteration step index
     {
+        if (__atomic_load_n(&g_VizWriteError, __ATOMIC_ACQUIRE) != 0U)
+        {
+            break;
+        }
+
         if (Slab->WorkerId == 0U)
         {
             ComputeAdvectionDiffusionBlock(Tile, kGhost, kGhost + LocalNx, kGhost, IntJStart);
@@ -155,6 +167,15 @@ void KolmogorovSlabWorker(void* Arg)
                 __atomic_store_n(&g_MaxSecCutoffReached, 1U, __ATOMIC_RELEASE);
             }
 
+            if (Tile.VizStride > 0U && ((StepsExecuted % Tile.VizStride) == 0U || StepsExecuted == Tile.TimeSteps ||
+                                        __atomic_load_n(&g_MaxSecCutoffReached, __ATOMIC_ACQUIRE) != 0U))
+            {
+                if (!ExportRankTileSnapshot(Tile, Tile.VizDir, StepsExecuted, ElapsedUs))
+                {
+                    __atomic_store_n(&g_VizWriteError, 1U, __ATOMIC_RELEASE);
+                }
+            }
+
             if (Tile.RankId == 0U && ReportStride > 0U && (StepsExecuted % ReportStride) == 0U && StepsExecuted < Tile.TimeSteps)
             {
                 ConsoleLogger StepLog; // Line-buffered atomic console logger for Rank 0 progress updates
@@ -172,7 +193,8 @@ void KolmogorovSlabWorker(void* Arg)
 
         RankBarrierWait(&LocalSense, Workers);
 
-        if (__atomic_load_n(&g_MaxSecCutoffReached, __ATOMIC_ACQUIRE) != 0U)
+        if (__atomic_load_n(&g_MaxSecCutoffReached, __ATOMIC_ACQUIRE) != 0U ||
+            __atomic_load_n(&g_VizWriteError, __ATOMIC_ACQUIRE) != 0U)
         {
             break;
         }
@@ -187,5 +209,10 @@ void KolmogorovSlabWorker(void* Arg)
     Slab->OutElapsedUs = (WorkerEndUs > WorkerStartUs) ? (WorkerEndUs - WorkerStartUs) : 0ULL;
     Slab->OutStepsDone = StepsExecuted;
     Slab->OutCutoffHit = (__atomic_load_n(&g_MaxSecCutoffReached, __ATOMIC_ACQUIRE) != 0U);
+
+    if (__atomic_load_n(&g_VizWriteError, __ATOMIC_ACQUIRE) != 0U)
+    {
+        Slab->OutKe = 0.0;
+    }
 }
 } // namespace Kolmogorov

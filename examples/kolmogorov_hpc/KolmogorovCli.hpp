@@ -15,7 +15,7 @@
 
 //---------------------------------
 // Architectural Layer: Freestanding 2D Cartesian Torus CLI Argument Parser
-// Purpose: Parses topology, scale (--nx, --ny, --steps, --max-sec, --workers), and peer IP flags without CRT dependencies.
+// Purpose: Parses topology, scale (--nx, --ny, --steps, --max-sec, --workers), visualization export, and peer IP flags without CRT dependencies.
 
 #ifndef KOLMOGOROV_CLI_HPP
 #define KOLMOGOROV_CLI_HPP
@@ -31,7 +31,7 @@
 
 namespace Kolmogorov
 {
-// Parsed command-line topology, physical scale, and peer IP configuration for distributed HPC ranks
+// Parsed command-line topology, physical scale, visualization export, and peer IP configuration
 struct ClusterCliOptions
 {
     bool     DistributedMode;  // True when launched explicitly with --rank=<R> for distributed cluster runs
@@ -44,16 +44,18 @@ struct ClusterCliOptions
     uint32_t TimeSteps;        // Total explicit time integration steps (--steps=<S>, default 12)
     uint32_t MaxSeconds;       // Optional wall-clock cutoff in seconds (--max-sec=<N>, 0 = infinite)
     uint32_t WorkersPerRank;   // Intra-rank worker threads (--workers=<W>, 0 = auto-detect all cores + HT)
+    uint32_t VizStride;        // Step interval for binary tile snapshot exports (--viz-stride=<K>, 0 = disabled)
+    char     VizDir[256];      // Directory path where per-rank binary tile snapshots are written (--viz-dir=<path>)
     char     NorthPeerIp[64];  // IPv4 address of the North neighbor rank ((TileY + 1) mod Py)
     char     EastPeerIp[64];   // IPv4 address of the East neighbor rank ((TileX + 1) mod Px)
     char     ParentPeerIp[64]; // IPv4 address of the binomial reduction tree parent rank
 };
 
 //---------------------------------
-// Copies a bounded IPv4 address token from the command-line buffer without CRT dependencies
-inline void CopyIpString(char* Dst, const char* Src, uint32_t MaxLen)
+// Copies a bounded token string from the command-line buffer without CRT dependencies
+inline void CopyCliToken(char* Dst, const char* Src, uint32_t MaxLen)
 {
-    uint32_t i = 0; // Grid column or primary loop iteration index
+    uint32_t i = 0; // Character copy cursor
 
     for (; Src[i] != '\0' && Src[i] != ' ' && i + 1U < MaxLen; i++)
     {
@@ -94,7 +96,7 @@ inline uint32_t ParseDecimalAt(const char* Str, uint32_t Pos)
 }
 
 //---------------------------------
-// Parses --rank, --ranks, --px, --py, --nx, --ny, --steps, --max-sec, --workers, and peer IP CLI flags
+// Parses --rank, --ranks, --px, --py, --nx, --ny, --steps, --max-sec, --viz-dir, --viz-stride, and peer IP flags
 inline ClusterCliOptions ParseClusterCliOptions()
 {
     ClusterCliOptions Opts = {}; // Parsed cluster topology, scale, and neighbor IP configuration struct
@@ -107,11 +109,13 @@ inline ClusterCliOptions ParseClusterCliOptions()
     Opts.GlobalNx        = kGlobalNx;
     Opts.GlobalNy        = kGlobalNy;
     Opts.TimeSteps       = kTimeSteps;
-    Opts.MaxSeconds      = 0U; // Default 0 = infinite (no wall-clock cutoff)
+    Opts.MaxSeconds      = 0U;
     Opts.WorkersPerRank  = 0;
-    CopyIpString(Opts.NorthPeerIp, "127.0.0.1", sizeof(Opts.NorthPeerIp));
-    CopyIpString(Opts.EastPeerIp, "127.0.0.1", sizeof(Opts.EastPeerIp));
-    CopyIpString(Opts.ParentPeerIp, "127.0.0.1", sizeof(Opts.ParentPeerIp));
+    Opts.VizStride       = 0U;
+    Opts.VizDir[0]       = '\0';
+    CopyCliToken(Opts.NorthPeerIp, "127.0.0.1", sizeof(Opts.NorthPeerIp));
+    CopyCliToken(Opts.EastPeerIp, "127.0.0.1", sizeof(Opts.EastPeerIp));
+    CopyCliToken(Opts.ParentPeerIp, "127.0.0.1", sizeof(Opts.ParentPeerIp));
 
     char Buf[2048] = {}; // Command-line buffer read from GetCommandLineW or /proc/self/cmdline
 
@@ -148,7 +152,7 @@ inline ClusterCliOptions ParseClusterCliOptions()
         return Opts;
     }
 
-    for (uint32_t i = 0; i < static_cast<uint32_t>(Bytes); i++) // Grid column or primary loop iteration index
+    for (uint32_t i = 0; i < static_cast<uint32_t>(Bytes); i++) // Character index scanning command line
     {
         if (Buf[i] == '\0')
         {
@@ -159,7 +163,7 @@ inline ClusterCliOptions ParseClusterCliOptions()
     Buf[Bytes] = '\0';
 #endif
 
-    for (uint32_t i = 0; Buf[i] != '\0'; i++) // Grid column or primary loop iteration index
+    for (uint32_t i = 0; Buf[i] != '\0'; i++) // Character index scanning CLI flags
     {
         if (MatchPrefix(Buf, i, "--rank="))
         {
@@ -227,28 +231,37 @@ inline ClusterCliOptions ParseClusterCliOptions()
             Opts.WorkersPerRank = ParseDecimalAt(Buf, i + 10U);
         }
 
+        else if (MatchPrefix(Buf, i, "--viz-stride="))
+        {
+            Opts.VizStride = ParseDecimalAt(Buf, i + 13U);
+        }
+
+        else if (MatchPrefix(Buf, i, "--viz-dir="))
+        {
+            CopyCliToken(Opts.VizDir, &Buf[i + 10U], sizeof(Opts.VizDir));
+        }
+
         else if (MatchPrefix(Buf, i, "--north-ip="))
         {
-            CopyIpString(Opts.NorthPeerIp, &Buf[i + 11U], sizeof(Opts.NorthPeerIp));
+            CopyCliToken(Opts.NorthPeerIp, &Buf[i + 11U], sizeof(Opts.NorthPeerIp));
         }
 
         else if (MatchPrefix(Buf, i, "--east-ip="))
         {
-            CopyIpString(Opts.EastPeerIp, &Buf[i + 10U], sizeof(Opts.EastPeerIp));
+            CopyCliToken(Opts.EastPeerIp, &Buf[i + 10U], sizeof(Opts.EastPeerIp));
         }
 
         else if (MatchPrefix(Buf, i, "--parent-ip="))
         {
-            CopyIpString(Opts.ParentPeerIp, &Buf[i + 12U], sizeof(Opts.ParentPeerIp));
+            CopyCliToken(Opts.ParentPeerIp, &Buf[i + 12U], sizeof(Opts.ParentPeerIp));
         }
 
         else if (MatchPrefix(Buf, i, "--coord-ip="))
         {
-            CopyIpString(Opts.ParentPeerIp, &Buf[i + 11U], sizeof(Opts.ParentPeerIp));
+            CopyCliToken(Opts.ParentPeerIp, &Buf[i + 11U], sizeof(Opts.ParentPeerIp));
         }
     }
 
-    // Default to 1xN vertical strip topology if --px / --py were not specified
     if (Opts.Px == 0U || Opts.Py == 0U || (Opts.Px * Opts.Py) != Opts.RankCount)
     {
         Opts.Px = 1U;

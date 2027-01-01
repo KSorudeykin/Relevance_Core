@@ -15,7 +15,8 @@ MAX_SEC="${3:-0}"
 VM_SIZE="${VM_SIZE:-Standard_D4s_v5}"
 ADMIN_USER="${ADMIN_USER:-azureuser}"
 SSH_KEY_PATH="${SSH_KEY_PATH:-$HOME/.ssh/id_rsa.pub}"
-REPO_URL="${REPO_URL:-https://github.com}"
+DEFAULT_REPO_URL="https://github.com/KSorudeykin/Relevance_Core"
+REPO_URL="${REPO_URL:-$DEFAULT_REPO_URL}"
 BRANCH="${BRANCH:-main}"
 
 case "$PRESET" in
