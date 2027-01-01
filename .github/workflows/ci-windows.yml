@@ -30,13 +30,13 @@ jobs:
           Write-Host "Using g++ at: $gppPath"
           "gpp_path=$gppPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Configure scripts/win64/build.ps1 for CI Runner
+      - name: Configure scripts/win64/build_manifest.ps1 for CI Runner
         shell: pwsh
         run: |
           $gppPath = "${{ steps.mingw.outputs.gpp_path }}"
-          $script = Get-Content -Raw scripts/win64/build.ps1
+          $script = Get-Content -Raw scripts/win64/build_manifest.ps1
           $script = $script -replace '\$gpp = ".*?"', "`$gpp = `"$gppPath`""
-          Set-Content -NoNewline -Encoding UTF8 scripts/win64/build.ps1 $script
+          Set-Content -NoNewline -Encoding UTF8 scripts/win64/build_manifest.ps1 $script
 
       - name: Build and Run Zero-CRT Unit Test Suite (32 Tests)
         shell: pwsh

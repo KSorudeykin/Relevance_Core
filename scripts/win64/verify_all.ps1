@@ -15,6 +15,8 @@
 
 $ErrorActionPreference = "Continue"
 
+. (Join-Path $PSScriptRoot "build_manifest.ps1")
+
 $fails  = @()
 $passed = 0
 
@@ -81,7 +83,7 @@ $expectedOutputs = @{
         "Total Fluid Kinetic Energy (x10^6):"
     )
     "kolmogorov-hpc" = @(
-        "Distributed Kolmogorov Turbulence (2 Ranks x 256x128 -> 256x256, kf=4):",
+        "Distributed Kolmogorov Turbulence (2 Ranks x 256x128 -> 256x256, Steps=12, Workers/Rank=2,",
         "Cluster Coordinator -> Active Ranks: 2 | Failed Ranks: 0"
     )
 }
@@ -99,7 +101,7 @@ $targetBinaries = @{
     "kolmogorov-hpc"   = "build/examples/kolmogorov_hpc.exe"
 }
 
-# 1. Verify all 9 standard benchmark, example, & scientific HPC configurations
+# 1. Verify all 10 standard unit, benchmark, example, & scientific HPC configurations
 foreach ($Config in @("unit", "debug", "release", "release-pure", "example", "select-example", "isolated-example", "market-example", "navier-stokes", "kolmogorov-hpc")) {
     Write-Host "[Mode] $Config..."
     .\scripts\win64\build.ps1 -Config $Config | Out-Null
@@ -148,43 +150,6 @@ foreach ($Fault in $faultTargets) {
 }
 
 # 3. Verify all 19 standalone tutorial guide steps
-$gpp = (Select-String -Path scripts\win64\build.ps1 -Pattern '\$gpp = "(.*?)"').Matches[0].Groups[1].Value
-
-$includeDirs = @(
-    "-Isrc/runtime/arch",
-    "-Isrc/runtime/arch/win64",
-    "-Isrc/runtime/core",
-    "-Isrc/runtime/ipc",
-    "-Isrc/runtime/sync",
-    "-Isrc/runtime/telemetry"
-)
-
-$runtimeSources = @(
-    "src/runtime/arch/win64/OsAPIWin64Memory.cpp",
-    "src/runtime/arch/win64/OsAPIWin64Thread.cpp",
-    "src/runtime/arch/win64/OsAPIWin64Sync.cpp",
-    "src/runtime/arch/win64/OsAPIWin64Ipc.cpp",
-    "src/runtime/arch/win64/OsAPIWin64Net.cpp",
-    "src/runtime/arch/win64/OsAPIWin64Rio.cpp",
-    "src/runtime/mem/CrtStubs.cpp",
-    "src/runtime/mem/SlabAllocator.cpp",
-    "src/runtime/core/TaskAndWorker.cpp",
-    "src/runtime/sync/TaskMutex.cpp",
-    "src/runtime/sync/TaskSync.cpp",
-    "src/runtime/core/SchedulingDiscipline.cpp",
-    "src/runtime/core/TriangularQueue.cpp",
-    "src/runtime/core/WatchdogWin64.cpp",
-    "src/runtime/core/WatchdogPreemptWin64.cpp",
-    "src/runtime/core/SchedulerBootstrap.cpp",
-    "src/runtime/core/SchedulerEngine.cpp",
-    "src/runtime/core/SchedulerExecution.cpp",
-    "src/runtime/telemetry/SchedulerTelemetry.cpp",
-    "src/runtime/core/NumaCluster.cpp",
-    "src/runtime/ipc/ProcessGroup.cpp",
-    "src/runtime/ipc/CartesianTorusMesh.cpp",
-    "src/runtime/arch/win64/switch_win64.S"
-)
-
 $flags = @("-std=c++20", "-mcx16", "-O2", "-DPURE_SAFEPOINT_BUILD") + $includeDirs + @("-fno-rtti", "-fno-stack-protector", "-fno-tree-loop-distribute-patterns", "-nostdlib", "-Wl,-e,mainCRTStartup")
 $libs  = @("-lsupc++", "-lgcc_s", "-lgcc", "-lkernel32", "-lntdll", "-lsynchronization", "-lws2_32")
 

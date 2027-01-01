@@ -54,6 +54,19 @@ struct RankMetricsPacket
     double   Enstrophy;     // Integrated enstrophy contributed by this rank
 };
 
+//---------------------------------
+// Returns exact wire byte size of a VelocityStripPacket carrying StripDoubles per component
+inline uint32_t VelocityPacketWireBytes(uint32_t StripDoubles)
+{
+    return 16U + (2U * StripDoubles * static_cast<uint32_t>(sizeof(double)));
+}
+
+//---------------------------------
+// Returns exact wire byte size of a PressureRowPacket carrying RowDoubles elements
+inline uint32_t PressurePacketWireBytes(uint32_t RowDoubles)
+{
+    return 16U + (RowDoubles * static_cast<uint32_t>(sizeof(double)));
+}
 } // namespace Kolmogorov
 
 #endif

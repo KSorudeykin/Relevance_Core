@@ -152,7 +152,7 @@ case "$CONFIG" in
     kolmogorov-hpc)
         OUT_DIR="build/linux/examples"
         OUT_EXE="$OUT_DIR/kolmogorov_hpc"
-        SOURCES=("${RUNTIME_SOURCES[@]}" examples/kolmogorov_hpc/KolmogorovHalos.cpp examples/kolmogorov_hpc/KolmogorovVelComplete.cpp examples/kolmogorov_hpc/KolmogorovPressureHalos.cpp examples/kolmogorov_hpc/KolmogorovKernels.cpp examples/kolmogorov_hpc/KolmogorovWorker.cpp examples/kolmogorov_hpc/KolmogorovRankRunner.cpp examples/kolmogorov_hpc/KolmogorovMain.cpp)
+        SOURCES=("${RUNTIME_SOURCES[@]}" examples/kolmogorov_hpc/KolmogorovHalos.cpp examples/kolmogorov_hpc/KolmogorovVelComplete.cpp examples/kolmogorov_hpc/KolmogorovPressureHalos.cpp examples/kolmogorov_hpc/KolmogorovAdvection.cpp examples/kolmogorov_hpc/KolmogorovProjection.cpp examples/kolmogorov_hpc/KolmogorovArena.cpp examples/kolmogorov_hpc/KolmogorovWorker.cpp examples/kolmogorov_hpc/KolmogorovHardware.cpp examples/kolmogorov_hpc/KolmogorovRankRunner.cpp examples/kolmogorov_hpc/KolmogorovMain.cpp)
         MODE_FLAGS=(-O2 -s -DNDEBUG -DPURE_SAFEPOINT_BUILD -fno-omit-frame-pointer -fno-strict-aliasing)
         ;;
     *)

@@ -35,7 +35,7 @@ check_patterns() {
     return 0
 }
 
-# 1. Verify all 9 standard benchmark, example, & scientific HPC configurations
+# 1. Verify all 10 standard unit, benchmark, example, & scientific HPC configurations
 CONFIGS=("unit" "debug" "release" "release-pure" "example" "select-example" "isolated-example" "market-example" "navier-stokes" "kolmogorov-hpc")
 
 for cfg in "${CONFIGS[@]}"; do
@@ -67,6 +67,10 @@ for cfg in "${CONFIGS[@]}"; do
 
     ok=0
     case "$cfg" in
+        unit)
+            check_patterns "$out" "$cfg" \
+                "Total: 32 | Passed: 32 | Failed: 0" && ok=1
+            ;;
         debug)
             check_patterns "$out" "$cfg" \
                 "Control Commands Received (Expected 6): 6" \
@@ -109,7 +113,7 @@ for cfg in "${CONFIGS[@]}"; do
             ;;
         kolmogorov-hpc)
             check_patterns "$out" "$cfg" \
-                "Distributed Kolmogorov Turbulence (2 Ranks x 256x128 -> 256x256, kf=4):" \
+                "Distributed Kolmogorov Turbulence (2 Ranks x 256x128 -> 256x256, Steps=12, Workers/Rank=2," \
                 "Cluster Coordinator -> Active Ranks: 2 | Failed Ranks: 0" && ok=1
             ;;
     esac

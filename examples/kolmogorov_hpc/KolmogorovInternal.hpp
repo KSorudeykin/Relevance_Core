@@ -15,7 +15,7 @@
 
 //---------------------------------
 // Architectural Layer: Rank-Internal 2D Tile Huge-Page Arena & 4-Way Barrier Declarations
-// Purpose: Declares the 2 MB huge-page fluid field arena, N/S/E/W NetRingChannels, and 2D tile slab arguments.
+// Purpose: Declares the 2 MB huge-page fluid field arena, N/S/E/W NetRingChannels, and parameterized 2D tile slab arguments.
 
 #ifndef KOLMOGOROV_INTERNAL_HPP
 #define KOLMOGOROV_INTERNAL_HPP
@@ -24,30 +24,38 @@
 
 namespace Kolmogorov
 {
-// 2D Cartesian tile coordinates, local grid dimensions, and global index offsets
+// 2D Cartesian tile coordinates, local grid dimensions, physical cell spacing, and worker count
 struct TileTopology
 {
-    uint32_t RankId;    // Zero-based distributed cluster rank identifier
-    uint32_t RankCount; // Total rank count across the distributed cluster
-    uint32_t Px;        // 2D Cartesian grid width in ranks (Px)
-    uint32_t Py;        // 2D Cartesian grid height in ranks (Py)
-    uint32_t TileX;     // Zero-based X tile coordinate of this rank
-    uint32_t TileY;     // Zero-based Y tile coordinate of this rank
-    uint32_t LocalNx;   // Interior cell width of this rank 2D tile
-    uint32_t LocalNy;   // Interior cell height of this rank 2D tile
-    uint32_t GlobalX0;  // Global X grid cell offset of this tile bottom-left corner
-    uint32_t GlobalY0;  // Global Y grid cell offset of this tile bottom-left corner
+    uint32_t RankId;         // Zero-based distributed cluster rank identifier
+    uint32_t RankCount;      // Total rank count across the distributed cluster
+    uint32_t Px;             // 2D Cartesian grid width in ranks (Px)
+    uint32_t Py;             // 2D Cartesian grid height in ranks (Py)
+    uint32_t TileX;          // Zero-based X tile coordinate of this rank
+    uint32_t TileY;          // Zero-based Y tile coordinate of this rank
+    uint32_t GlobalNx;       // Global domain width in grid cells
+    uint32_t GlobalNy;       // Global domain height in grid cells
+    uint32_t LocalNx;        // Interior cell width of this rank 2D tile
+    uint32_t LocalNy;        // Interior cell height of this rank 2D tile
+    uint32_t GlobalX0;       // Global X grid cell offset of this tile bottom-left corner
+    uint32_t GlobalY0;       // Global Y grid cell offset of this tile bottom-left corner
+    uint32_t WorkersPerRank; // Active intra-rank worker threads (physical cores + HT) on this rank
+    uint32_t TimeSteps;      // Total explicit Navier-Stokes time steps executed by this run
+    double   Dx;             // Uniform physical spatial grid cell spacing (2*pi / GlobalNx)
+    double   InvDx;          // Reciprocal spatial grid spacing (1 / Dx)
+    double   InvDx2;         // Reciprocal squared spatial grid cell spacing (1 / Dx^2)
 };
 
-// Per-worker horizontal row slice and local turbulence diagnostic outputs
+// Per-worker horizontal row slice, execution duration, and local turbulence diagnostic outputs
 struct WorkerSlabArgs
 {
-    TileTopology Tile;         // 2D Cartesian tile topology descriptor
+    TileTopology Tile;         // 2D Cartesian tile topology and physical scale descriptor
     uint32_t     WorkerId;     // Zero-based intra-rank worker task index
     uint32_t     JStart;       // Starting interior Y row index (inclusive) for this worker slab
     uint32_t     JEnd;         // Ending interior Y row index (exclusive) for this worker slab
     double       OutKe;        // Integrated kinetic energy computed over this worker row slice
     double       OutEnstrophy; // Integrated enstrophy computed over this worker row slice
+    uint64_t     OutElapsedUs; // Elapsed wall-clock execution duration in microseconds for this worker slab
 };
 
 // 2 MB huge-page NUMA-local arena holding U, V, U1, V1, P, PNext, and Div fields
@@ -86,33 +94,44 @@ extern NetRingChannel<PressureRowPacket> g_WestPrsChan;  // Zero-syscall NetRing
 extern volatile uint32_t g_BarrierArrived; // Atomic arrival counter for intra-rank sense-reversing barrier
 extern volatile uint32_t g_BarrierSense;   // Atomic sense-reversing phase flag releasing intra-rank workers
 
-bool AllocateFluidArena(uint8_t NumaNodeId);
-
-void ReleaseFluidArena();
-
 //---------------------------------
-// Sense-reversing cooperative barrier synchronizing worker tasks within a single rank
-inline void RankBarrierWait(uint32_t* LocalSense)
+// Sense-reversing cooperative barrier synchronizing ParticipantCount worker tasks within a rank
+inline void RankBarrierWait(uint32_t* LocalSense, uint32_t ParticipantCount)
 {
-    uint32_t Next = (*LocalSense == 0U) ? 1U : 0U; // Next runnable TaskContext selected for context switch
+    uint32_t Next = (*LocalSense == 0U) ? 1U : 0U; // Toggled sense phase value for current barrier generation
 
     *LocalSense = Next; // Per-worker sense-reversing barrier phase variable
 
-    if (__atomic_add_fetch(&g_BarrierArrived, 1U, __ATOMIC_ACQ_REL) == kWorkersPerRank)
+    if (__atomic_add_fetch(&g_BarrierArrived, 1U, __ATOMIC_ACQ_REL) == ParticipantCount)
     {
         __atomic_store_n(&g_BarrierArrived, 0U, __ATOMIC_RELEASE);
         __atomic_store_n(&g_BarrierSense, Next, __ATOMIC_RELEASE);
     }
     else
     {
+        uint32_t SpinCount = 0; // Bounded spin counter yielding across cores under oversubscription
+
         while (__atomic_load_n(&g_BarrierSense, __ATOMIC_ACQUIRE) != Next)
         {
-            SchedulerEngine::Safepoint();
-
-            __asm__ __volatile__("pause" ::: "memory");
+            if (++SpinCount > 4096U)
+            {
+                OsAPI::SleepMilliseconds(0);
+            }
+            else
+            {
+                __asm__ __volatile__("pause" ::: "memory");
+            }
         }
     }
 }
+
+uint32_t DetectHardwareThreadsPerNode();
+
+bool BuildValidatedTileTopology(const ClusterCliOptions& Opts, TileTopology* OutTile);
+
+bool AllocateFluidArena(uint8_t NumaNodeId);
+
+void ReleaseFluidArena();
 
 void WrapLocalPeriodicXRows(uint32_t LocalNx, uint32_t JStart, uint32_t JEnd);
 

@@ -30,7 +30,10 @@ Relevance_Core/
 │   │   ├── KolmogorovFlow.hpp                  # Umbrella cluster rank runner interface
 │   │   ├── KolmogorovHalos.cpp                 # Async 4-way N/S/E/W velocity halo posting & local X wrap
 │   │   ├── KolmogorovInternal.hpp              # Huge-page fluid arena, 4-way channels, & sense-reversing barrier
-│   │   ├── KolmogorovKernels.cpp               # Vectorized 2D tile WENO5-Z advection, diffusion, & 2-sync local-sweep Poisson
+│   │   ├── KolmogorovAdvection.cpp               # Vectorized 2D tile WENO5-Z advection, diffusion, & Kolmogorov forcing
+│   │   ├── KolmogorovArena.cpp                 # 2 MB huge-page NUMA fluid arena & 4-way ring channel state
+│   │   ├── KolmogorovHardware.cpp              # Cross-platform online core+HT detection & TileTopology validator
+│   │   ├── KolmogorovProjection.cpp            # Two-level Pressure-Poisson solver & Hodge-Helmholtz projection
 │   │   ├── KolmogorovMain.cpp                  # Zero-MPI local coordinator & multi-node 2D Cartesian rank entry point
 │   │   ├── KolmogorovPackets.hpp               # VelocityStripPacket & PressureRowPacket definitions
 │   │   ├── KolmogorovPressureHalos.cpp         # 4-way N/S/E/W pressure ghost boundary exchange

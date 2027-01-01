@@ -62,7 +62,19 @@ public:
         }
     }
 
-    // Asynchronous post: initiates zero-syscall transfer immediately so compute can overlap
+    //---------------------------------
+    // Initiates a non-blocking zero-syscall network send of exact byte length ActiveBytes
+    bool PostSendBytesAsync(const ItemType& Value, uint32_t ActiveBytes)
+    {
+        return OsAPI::NetRingPostSend(&this->Endpoint, &Value, ActiveBytes);
+    }
+
+    //---------------------------------
+    // Posts a non-blocking zero-syscall receive descriptor expecting exact byte length ExpectedBytes
+    bool PostRecvBytesAsync(uint32_t ExpectedBytes)
+    {
+        return OsAPI::NetRingPostRecv(&this->Endpoint, ExpectedBytes);
+    }
 
     //---------------------------------
     // Initiates a non-blocking zero-syscall network send so computation can overlap
@@ -77,8 +89,6 @@ public:
     {
         return OsAPI::NetRingPostRecv(&this->Endpoint, sizeof(ItemType));
     }
-
-    // Cooperative completion wait: polls user-space CQ ring without entering OS kernel
 
     //---------------------------------
     // Cooperatively polls the send completion queue until transfer finishes, yielding at Safepoints
@@ -106,13 +116,13 @@ public:
     }
 
     //---------------------------------
-    // Cooperatively polls the receive completion queue until the expected packet arrives
-    bool WaitRecvComplete(ItemType* OutValue)
+    // Cooperatively polls the receive completion queue until ExpectedBytes arrives
+    bool WaitRecvBytesComplete(ItemType* OutValue, uint32_t ExpectedBytes)
     {
         while (true)
         {
             int32_t Status = OsAPI::NetRingPollRecv(
-                &this->Endpoint, OutValue, sizeof(ItemType)); // Non-blocking ring completion poll status (>0 done, 0 pending, <0 error)
+                &this->Endpoint, OutValue, ExpectedBytes); // Non-blocking ring completion poll status (>0 done, 0 pending, <0 error)
 
             if (Status > 0)
             {
@@ -130,7 +140,12 @@ public:
         }
     }
 
-    // Synchronous convenience wrappers
+    //---------------------------------
+    // Cooperatively polls the receive completion queue until the expected packet arrives
+    bool WaitRecvComplete(ItemType* OutValue)
+    {
+        return this->WaitRecvBytesComplete(OutValue, sizeof(ItemType));
+    }
 
     //---------------------------------
     // Sends a typed item across the channel, parking or polling cooperatively until accepted

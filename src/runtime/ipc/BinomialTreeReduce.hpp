@@ -68,7 +68,6 @@ public:
         PayloadType Acc = *InOutValue; // Loop accumulator preventing dead-code elimination
 
         for (uint32_t StepMask = 1U; StepMask < RankCount;
-
              StepMask <<= 1U) // Power-of-two distance mask doubling at each O(log2 N) tree step
         {
             if ((RankId & StepMask) != 0U)
@@ -78,27 +77,45 @@ public:
                 uint16_t ParentPort =
                     static_cast<uint16_t>(BaseReductionPort + ParentRank); // Target TCP port of parent rank in binomial reduction tree
 
-                OsAPI::NetSocket ParentSock = OsAPI::NetConnectTcp(
-                    ParentPeerIp, ParentPort, TimeoutMs); // Connected TCP socket to binomial reduction tree parent rank
+                uint64_t Deadline =
+                    OsAPI::GetMonotonicMicroseconds() + (static_cast<uint64_t>(TimeoutMs) * 1000ULL); // Monotonic retry deadline
 
-                if (ParentSock == OsAPI::InvalidNetSocket)
+                bool SentOk = false; // True when binomial tree send and parent ACK both succeed
+
+                while (!SentOk && OsAPI::GetMonotonicMicroseconds() < Deadline)
                 {
-                    OsAPI::NetCloseSocket(ReduceListen);
+                    OsAPI::NetSocket ParentSock = OsAPI::NetConnectTcp(
+                        ParentPeerIp, ParentPort, 2000U); // Connected TCP socket to binomial reduction tree parent rank
 
-                    return false;
+                    if (ParentSock == OsAPI::InvalidNetSocket)
+                    {
+                        OsAPI::SleepMilliseconds(5);
+                        continue;
+                    }
+
+                    NetRingChannel<WireEnvelope<PayloadType>> UpChan; // Zero-syscall channel uploading partial reduction to ParentRank
+
+                    if (!UpChan.InitializeRing(ParentSock))
+                    {
+                        OsAPI::NetCloseSocket(ParentSock);
+                        OsAPI::SleepMilliseconds(5);
+                        continue;
+                    }
+
+                    WireEnvelope<PayloadType> OutMsg = {RankId, StepMask,
+                                                        Acc}; // Outgoing reduction envelope carrying RankId, StepMask, and Acc
+
+                    WireEnvelope<PayloadType> AckMsg = {}; // Acknowledgment envelope received from ParentRank
+
+                    SentOk = UpChan.Send(OutMsg) && UpChan.Receive(&AckMsg);
+
+                    UpChan.Close();
+
+                    if (!SentOk)
+                    {
+                        OsAPI::SleepMilliseconds(5);
+                    }
                 }
-
-                NetRingChannel<WireEnvelope<PayloadType>> UpChan;
-                UpChan.InitializeRing(ParentSock);
-
-                WireEnvelope<PayloadType> OutMsg = {RankId, StepMask,
-                                                    Acc}; // Outgoing reduction envelope carrying RankId, StepMask, and Acc
-
-                WireEnvelope<PayloadType> AckMsg = {}; // Acknowledgment envelope received from ParentRank
-
-                bool SentOk = UpChan.Send(OutMsg) && UpChan.Receive(&AckMsg); // True when binomial tree send and parent ACK both succeed
-
-                UpChan.Close();
 
                 OsAPI::NetCloseSocket(ReduceListen);
 
@@ -120,8 +137,15 @@ public:
                         return false;
                     }
 
-                    NetRingChannel<WireEnvelope<PayloadType>> DownChan;
-                    DownChan.InitializeRing(ChildSock);
+                    NetRingChannel<WireEnvelope<PayloadType>> DownChan; // Zero-syscall channel receiving partial reduction from ChildRank
+
+                    if (!DownChan.InitializeRing(ChildSock))
+                    {
+                        OsAPI::NetCloseSocket(ChildSock);
+                        OsAPI::NetCloseSocket(ReduceListen);
+
+                        return false;
+                    }
 
                     WireEnvelope<PayloadType> ChildMsg = {};                     // Incoming reduction envelope received from ChildRank
                     WireEnvelope<PayloadType> AckMsg   = {RankId, StepMask, {}}; // Acknowledgment envelope sent back to unblock ChildRank

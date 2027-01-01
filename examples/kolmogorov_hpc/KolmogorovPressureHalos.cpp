@@ -56,10 +56,14 @@ void ExchangePressureHalos(const TileTopology& Tile, uint32_t WorkerId, uint32_t
     {
         if (Tile.Py > 1U)
         {
+            uint32_t NsBytes = PressurePacketWireBytes(LocalNx); // Active wire byte length of N/S pressure halo packet
+
             g_OutSouthPrs.SourceRank   = Tile.RankId;
             g_OutSouthPrs.DirectionTag = 1U;
+            g_OutSouthPrs.ElementCount = LocalNx;
             g_OutNorthPrs.SourceRank   = Tile.RankId;
             g_OutNorthPrs.DirectionTag = 2U;
+            g_OutNorthPrs.ElementCount = LocalNx;
 
             for (uint32_t i = 0; i < LocalNx; i++) // Grid column or primary loop iteration index
             {
@@ -67,32 +71,23 @@ void ExchangePressureHalos(const TileTopology& Tile, uint32_t WorkerId, uint32_t
                 g_OutNorthPrs.PRow[i] = P[CellIdx(kGhost + i, kGhost + LocalNy - 1U)];
             }
 
-            g_SouthPrsChan.PostSendAsync(g_OutSouthPrs);
-
-            g_NorthPrsChan.PostSendAsync(g_OutNorthPrs);
-
-            g_SouthPrsChan.PostRecvAsync();
-
-            g_NorthPrsChan.PostRecvAsync();
+            g_SouthPrsChan.PostSendBytesAsync(g_OutSouthPrs, NsBytes);
+            g_NorthPrsChan.PostSendBytesAsync(g_OutNorthPrs, NsBytes);
+            g_SouthPrsChan.PostRecvBytesAsync(NsBytes);
+            g_NorthPrsChan.PostRecvBytesAsync(NsBytes);
 
             if ((Tile.TileY & 1U) == 0U)
             {
                 g_SouthPrsChan.WaitSendComplete();
-
                 g_NorthPrsChan.WaitSendComplete();
-
-                g_SouthPrsChan.WaitRecvComplete(&g_InSouthPrs);
-
-                g_NorthPrsChan.WaitRecvComplete(&g_InNorthPrs);
+                g_SouthPrsChan.WaitRecvBytesComplete(&g_InSouthPrs, NsBytes);
+                g_NorthPrsChan.WaitRecvBytesComplete(&g_InNorthPrs, NsBytes);
             }
             else
             {
-                g_SouthPrsChan.WaitRecvComplete(&g_InSouthPrs);
-
-                g_NorthPrsChan.WaitRecvComplete(&g_InNorthPrs);
-
+                g_SouthPrsChan.WaitRecvBytesComplete(&g_InSouthPrs, NsBytes);
+                g_NorthPrsChan.WaitRecvBytesComplete(&g_InNorthPrs, NsBytes);
                 g_SouthPrsChan.WaitSendComplete();
-
                 g_NorthPrsChan.WaitSendComplete();
             }
 
@@ -113,10 +108,14 @@ void ExchangePressureHalos(const TileTopology& Tile, uint32_t WorkerId, uint32_t
 
         if (Tile.Px > 1U)
         {
+            uint32_t EwBytes = PressurePacketWireBytes(LocalNy); // Active wire byte length of E/W pressure halo packet
+
             g_OutWestPrs.SourceRank   = Tile.RankId;
             g_OutWestPrs.DirectionTag = 3U;
+            g_OutWestPrs.ElementCount = LocalNy;
             g_OutEastPrs.SourceRank   = Tile.RankId;
             g_OutEastPrs.DirectionTag = 4U;
+            g_OutEastPrs.ElementCount = LocalNy;
 
             for (uint32_t j = 0; j < LocalNy; j++) // Grid row or secondary loop iteration index
             {
@@ -124,32 +123,23 @@ void ExchangePressureHalos(const TileTopology& Tile, uint32_t WorkerId, uint32_t
                 g_OutEastPrs.PRow[j] = P[CellIdx(kGhost + LocalNx - 1U, kGhost + j)];
             }
 
-            g_WestPrsChan.PostSendAsync(g_OutWestPrs);
-
-            g_EastPrsChan.PostSendAsync(g_OutEastPrs);
-
-            g_WestPrsChan.PostRecvAsync();
-
-            g_EastPrsChan.PostRecvAsync();
+            g_WestPrsChan.PostSendBytesAsync(g_OutWestPrs, EwBytes);
+            g_EastPrsChan.PostSendBytesAsync(g_OutEastPrs, EwBytes);
+            g_WestPrsChan.PostRecvBytesAsync(EwBytes);
+            g_EastPrsChan.PostRecvBytesAsync(EwBytes);
 
             if ((Tile.TileX & 1U) == 0U)
             {
                 g_WestPrsChan.WaitSendComplete();
-
                 g_EastPrsChan.WaitSendComplete();
-
-                g_WestPrsChan.WaitRecvComplete(&g_InWestPrs);
-
-                g_EastPrsChan.WaitRecvComplete(&g_InEastPrs);
+                g_WestPrsChan.WaitRecvBytesComplete(&g_InWestPrs, EwBytes);
+                g_EastPrsChan.WaitRecvBytesComplete(&g_InEastPrs, EwBytes);
             }
             else
             {
-                g_WestPrsChan.WaitRecvComplete(&g_InWestPrs);
-
-                g_EastPrsChan.WaitRecvComplete(&g_InEastPrs);
-
+                g_WestPrsChan.WaitRecvBytesComplete(&g_InWestPrs, EwBytes);
+                g_EastPrsChan.WaitRecvBytesComplete(&g_InEastPrs, EwBytes);
                 g_WestPrsChan.WaitSendComplete();
-
                 g_EastPrsChan.WaitSendComplete();
             }
 
@@ -161,6 +151,6 @@ void ExchangePressureHalos(const TileTopology& Tile, uint32_t WorkerId, uint32_t
         }
     }
 
-    RankBarrierWait(LocalSense);
+    RankBarrierWait(LocalSense, Tile.WorkersPerRank);
 }
 } // namespace Kolmogorov

@@ -42,7 +42,8 @@ Relevance_Core/
         │   │   ├── OsAPIWin64Ipc.cpp           # Win32 Job Objects, CreateProcessW, & CreateFileMappingW
         │   │   ├── OsAPIWin64Memory.cpp        # VirtualAllocExNuma, MemLargePages, VEH, & NtTerminateProcess
         │   │   ├── OsAPIWin64Net.cpp           # Non-blocking Winsock2 TCP cluster transport (1024 backlog)
-        │   │   ├── OsAPIWin64Rio.cpp           # Zero-syscall Winsock2 Registered I/O (RIO) ring transport
+        │   │   ├── OsAPIWin64RioOps.cpp        # Zero-syscall Winsock2 RIO send/receive & CQ polling
+        │   │   ├── OsAPIWin64RioSetup.cpp      # Winsock2 RIO extension loader & buffer ring setup/teardown
         │   │   ├── OsAPIWin64Sync.cpp          # WaitOnAddress, WakeByAddress, QPC, & CreateWaitableTimerExW
         │   │   ├── OsAPIWin64Thread.cpp        # NUMA discovery, SetThreadGroupAffinity, & WriteFile
         │   │   ├── switch_win64.S              # Windows x64 ABI context switch (GPRs + XMM6-15 + TEB)
@@ -71,7 +72,7 @@ Relevance_Core/
         │   ├── SchedulingDiscipline.hpp/.cpp   # O(1) bitmap queue + Triangular/Strict/RoundRobin policies
         │   ├── TaskAndWorker.hpp/.cpp          # 64B-aligned TaskContext & WorkerControl blocks
         │   ├── TriangularQueue.hpp/.cpp        # Lock-free MPSC inbox + TTAS priority storage + TrySteal
-        │   └── Watchdog*.hpp/.cpp              # High-resolution timer watchdog & RDTSC calibration
+        │   └── WatchdogWin64.hpp/.cpp + WatchdogPreemptWin64.cpp # High-resolution watchdog & RDTSC calibration
         ├── ipc/
         │   ├── BinomialTreeReduce.hpp          # Generic O(log2 N) binomial tree cluster all-reduce
         │   ├── CartesianTorusMesh.hpp/.cpp     # Reusable 2D Px x Py torus mesh & zero-syscall ring setup

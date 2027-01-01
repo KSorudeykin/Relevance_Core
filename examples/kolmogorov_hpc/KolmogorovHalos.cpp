@@ -61,10 +61,15 @@ void PostVelocityBoundaryHalos(const TileTopology& Tile)
 
     if (Tile.Py > 1U)
     {
+        uint32_t NsDoubles = kGhost * LocalNx;                         // Number of double elements per N/S velocity component strip
+        uint32_t NsBytes   = VelocityPacketWireBytes(NsDoubles);       // Active wire byte length of N/S velocity halo packet
+
         g_OutSouthVel.SourceRank   = Tile.RankId;
         g_OutSouthVel.DirectionTag = 1U;
+        g_OutSouthVel.ElementCount = NsDoubles;
         g_OutNorthVel.SourceRank   = Tile.RankId;
         g_OutNorthVel.DirectionTag = 2U;
+        g_OutNorthVel.ElementCount = NsDoubles;
 
         for (uint32_t g = 0; g < kGhost; g++) // Ghost cell offset index
         {
@@ -82,21 +87,23 @@ void PostVelocityBoundaryHalos(const TileTopology& Tile)
             }
         }
 
-        g_SouthVelChan.PostSendAsync(g_OutSouthVel);
-
-        g_NorthVelChan.PostSendAsync(g_OutNorthVel);
-
-        g_SouthVelChan.PostRecvAsync();
-
-        g_NorthVelChan.PostRecvAsync();
+        g_SouthVelChan.PostSendBytesAsync(g_OutSouthVel, NsBytes);
+        g_NorthVelChan.PostSendBytesAsync(g_OutNorthVel, NsBytes);
+        g_SouthVelChan.PostRecvBytesAsync(NsBytes);
+        g_NorthVelChan.PostRecvBytesAsync(NsBytes);
     }
 
     if (Tile.Px > 1U)
     {
+        uint32_t EwDoubles = kGhost * LocalNy;                         // Number of double elements per E/W velocity component strip
+        uint32_t EwBytes   = VelocityPacketWireBytes(EwDoubles);       // Active wire byte length of E/W velocity halo packet
+
         g_OutWestVel.SourceRank   = Tile.RankId;
         g_OutWestVel.DirectionTag = 3U;
+        g_OutWestVel.ElementCount = EwDoubles;
         g_OutEastVel.SourceRank   = Tile.RankId;
         g_OutEastVel.DirectionTag = 4U;
+        g_OutEastVel.ElementCount = EwDoubles;
 
         for (uint32_t g = 0; g < kGhost; g++) // Ghost cell offset index
         {
@@ -115,13 +122,10 @@ void PostVelocityBoundaryHalos(const TileTopology& Tile)
             }
         }
 
-        g_WestVelChan.PostSendAsync(g_OutWestVel);
-
-        g_EastVelChan.PostSendAsync(g_OutEastVel);
-
-        g_WestVelChan.PostRecvAsync();
-
-        g_EastVelChan.PostRecvAsync();
+        g_WestVelChan.PostSendBytesAsync(g_OutWestVel, EwBytes);
+        g_EastVelChan.PostSendBytesAsync(g_OutEastVel, EwBytes);
+        g_WestVelChan.PostRecvBytesAsync(EwBytes);
+        g_EastVelChan.PostRecvBytesAsync(EwBytes);
     }
 }
 } // namespace Kolmogorov

@@ -41,6 +41,10 @@ struct RioEndpointState
     uint32_t              RecvBytesTarget;      // Total payload bytes expected for the active RIO receive
 };
 
+extern Win32Abi::RioExtensionFunctionTable g_RioTable; // Resolved Winsock2 Registered I/O (RIO) function pointer table
+
+bool EnsureRioLoaded(uintptr_t Sock);
+
 //---------------------------------
 // Converts a 16-bit TCP port number from host byte order to network big-endian order
 inline uint16_t HostToNet16(uint16_t Val)

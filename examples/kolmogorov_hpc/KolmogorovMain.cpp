@@ -15,13 +15,12 @@
 
 //---------------------------------
 // Architectural Layer: Zero-MPI Cluster Coordinator & Multi-Node Entry Point
-// Purpose: Dispatches multi-node 2D Cartesian CLI ranks directly or spawns a local 2-rank process-group cluster self-test.
+// Purpose: Dispatches parameterized 2D Cartesian CLI ranks or runs the local 1x2 self-test through the same scale interface.
 
 #include "EntryPoint.hpp"
 #include "KolmogorovFlow.hpp"
 
 extern "C" void __main();
-
 
 //---------------------------------
 // Zero-CRT process entry point bootstrapping globals, logger, and cluster execution
@@ -35,15 +34,15 @@ extern "C" void __stdcall mainCRTStartup()
 
     Kolmogorov::ClusterCliOptions CliOpts = Kolmogorov::ParseClusterCliOptions(); // Parsed distributed 2D Cartesian torus CLI options
 
-    // Multi-Node 2D Cartesian Torus Mode (--rank=<R> --ranks=<N> --px=<Px> --py=<Py> ...)
+    // 1. Generalized Parameterized Rank Execution (--rank=<R> --ranks=<N> --px=<Px> --py=<Py> --nx=<W> --ny=<H> --steps=<S> ...)
     if (CliOpts.DistributedMode)
     {
-        int ExitCode = Kolmogorov::RunClusterRank(CliOpts, &Logger); // Process exit status code returned by child or rank execution
+        int ExitCode = Kolmogorov::RunClusterRank(CliOpts, &Logger); // Process exit status code returned by rank execution
 
         OsAPI::TerminateProcessImmediate(static_cast<uint32_t>(ExitCode));
     }
 
-    // Local Single-Machine Self-Test Mode (Group 0 spawns Rank 0 and Rank 1 as 1x2 tiles)
+    // 2. Local Self-Test Mode: Supervisor (Group 0) spawns 2 child process ranks configured via the generalized interface
     uint32_t GroupId = ProcessGroupManager::ParseCurrentGroupId(); // Parsed child process group identifier (0 = parent supervisor)
 
     if (GroupId == 0U)
@@ -71,12 +70,18 @@ extern "C" void __stdcall mainCRTStartup()
         OsAPI::TerminateProcessImmediate((Failed == 0U) ? 0U : FirstErr);
     }
 
+    // Configure child Group 1..2 as Rank 0..1 inside the generalized 1x2 ClusterCliOptions contract
     CliOpts.RankId    = GroupId - 1U;
     CliOpts.RankCount = Kolmogorov::kDefaultRanks;
     CliOpts.Px        = 1U;
     CliOpts.Py        = Kolmogorov::kDefaultRanks;
 
-    int ExitCode = Kolmogorov::RunClusterRank(CliOpts, &Logger); // Process exit status code returned by child or rank execution
+    if (CliOpts.WorkersPerRank == 0U)
+    {
+        CliOpts.WorkersPerRank = Kolmogorov::kDefaultWorkersPerRank;
+    }
+
+    int ExitCode = Kolmogorov::RunClusterRank(CliOpts, &Logger); // Process exit status code returned by child rank execution
 
     OsAPI::TerminateProcessImmediate(static_cast<uint32_t>(ExitCode));
 }

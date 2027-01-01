@@ -42,24 +42,20 @@ void CompleteVelocityBoundaryHalos(const TileTopology& Tile)
 
     if (Tile.Py > 1U)
     {
+        uint32_t NsBytes = VelocityPacketWireBytes(kGhost * LocalNx); // Active wire byte length of N/S velocity halo packet
+
         if ((Tile.TileY & 1U) == 0U)
         {
             g_SouthVelChan.WaitSendComplete();
-
             g_NorthVelChan.WaitSendComplete();
-
-            g_SouthVelChan.WaitRecvComplete(&g_InSouthVel);
-
-            g_NorthVelChan.WaitRecvComplete(&g_InNorthVel);
+            g_SouthVelChan.WaitRecvBytesComplete(&g_InSouthVel, NsBytes);
+            g_NorthVelChan.WaitRecvBytesComplete(&g_InNorthVel, NsBytes);
         }
         else
         {
-            g_SouthVelChan.WaitRecvComplete(&g_InSouthVel);
-
-            g_NorthVelChan.WaitRecvComplete(&g_InNorthVel);
-
+            g_SouthVelChan.WaitRecvBytesComplete(&g_InSouthVel, NsBytes);
+            g_NorthVelChan.WaitRecvBytesComplete(&g_InNorthVel, NsBytes);
             g_SouthVelChan.WaitSendComplete();
-
             g_NorthVelChan.WaitSendComplete();
         }
 
@@ -95,24 +91,20 @@ void CompleteVelocityBoundaryHalos(const TileTopology& Tile)
 
     if (Tile.Px > 1U)
     {
+        uint32_t EwBytes = VelocityPacketWireBytes(kGhost * LocalNy); // Active wire byte length of E/W velocity halo packet
+
         if ((Tile.TileX & 1U) == 0U)
         {
             g_WestVelChan.WaitSendComplete();
-
             g_EastVelChan.WaitSendComplete();
-
-            g_WestVelChan.WaitRecvComplete(&g_InWestVel);
-
-            g_EastVelChan.WaitRecvComplete(&g_InEastVel);
+            g_WestVelChan.WaitRecvBytesComplete(&g_InWestVel, EwBytes);
+            g_EastVelChan.WaitRecvBytesComplete(&g_InEastVel, EwBytes);
         }
         else
         {
-            g_WestVelChan.WaitRecvComplete(&g_InWestVel);
-
-            g_EastVelChan.WaitRecvComplete(&g_InEastVel);
-
+            g_WestVelChan.WaitRecvBytesComplete(&g_InWestVel, EwBytes);
+            g_EastVelChan.WaitRecvBytesComplete(&g_InEastVel, EwBytes);
             g_WestVelChan.WaitSendComplete();
-
             g_EastVelChan.WaitSendComplete();
         }
 

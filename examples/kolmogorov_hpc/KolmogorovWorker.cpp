@@ -15,97 +15,39 @@
 
 //---------------------------------
 // Architectural Layer: Overlapped 2D Tile Worker Task & In-Situ Turbulence Diagnostics
-// Purpose: Allocates huge-page fluid arenas, orchestrates overlapped 4-way boundary/interior compute, and integrates kinetic energy and enstrophy.
+// Purpose: Orchestrates overlapped 4-way boundary/interior time steps, live progress telemetry, and worker timing.
 
 #include "KolmogorovInternal.hpp"
 
 namespace Kolmogorov
 {
-FluidFieldArena* g_Arena = nullptr; // Pointer to the 2 MB huge-page NUMA-local FluidFieldArena
-
-double* __restrict__ g_U     = nullptr; // Global restricted pointer to active horizontal velocity field U
-double* __restrict__ g_V     = nullptr; // Global restricted pointer to active vertical velocity field V
-double* __restrict__ g_U1    = nullptr; // Global restricted pointer to predictor horizontal velocity field U*
-double* __restrict__ g_V1    = nullptr; // Global restricted pointer to predictor vertical velocity field V*
-double* __restrict__ g_P     = nullptr; // Pressure field solved via Pressure-Poisson iterations
-double* __restrict__ g_PNext = nullptr; // Ping-pong next-iteration pressure buffer inside FluidFieldArena
-double* __restrict__ g_Div   = nullptr; // Velocity divergence RHS buffer inside FluidFieldArena
-
-NetRingChannel<VelocityStripPacket> g_NorthVelChan; // Zero-syscall NetRingChannel exchanging North velocity ghost strips
-NetRingChannel<VelocityStripPacket> g_SouthVelChan; // Zero-syscall NetRingChannel exchanging South velocity ghost strips
-NetRingChannel<VelocityStripPacket> g_EastVelChan;  // Zero-syscall NetRingChannel exchanging East velocity ghost strips
-NetRingChannel<VelocityStripPacket> g_WestVelChan;  // Zero-syscall NetRingChannel exchanging West velocity ghost strips
-
-NetRingChannel<PressureRowPacket> g_NorthPrsChan; // Zero-syscall NetRingChannel exchanging North pressure ghost rows
-NetRingChannel<PressureRowPacket> g_SouthPrsChan; // Zero-syscall NetRingChannel exchanging South pressure ghost rows
-NetRingChannel<PressureRowPacket> g_EastPrsChan;  // Zero-syscall NetRingChannel exchanging East pressure ghost columns
-NetRingChannel<PressureRowPacket> g_WestPrsChan;  // Zero-syscall NetRingChannel exchanging West pressure ghost columns
-
-volatile uint32_t g_BarrierArrived = 0; // Atomic arrival counter for the intra-rank sense-reversing barrier
-volatile uint32_t g_BarrierSense   = 0; // Atomic sense toggle releasing intra-rank workers at barrier completion
-
-//---------------------------------
-// Allocates the 2 MB huge-page NUMA-local fluid field arena and initializes field pointers
-bool AllocateFluidArena(uint8_t NumaNodeId)
-{
-    g_Arena = static_cast<FluidFieldArena*>(OsAPI::AllocHugePages(sizeof(FluidFieldArena), NumaNodeId));
-
-    if (g_Arena == nullptr)
-    {
-        return false;
-    }
-
-    uint8_t* Raw = reinterpret_cast<uint8_t*>(g_Arena); // Byte-granular pointer for zero-initializing huge-page arena
-
-    for (size_t i = 0; i < sizeof(FluidFieldArena); i++) // Grid column or primary loop iteration index
-    {
-        Raw[i] = 0;
-    }
-
-    g_U     = g_Arena->U;
-    g_V     = g_Arena->V;
-    g_U1    = g_Arena->U1;
-    g_V1    = g_Arena->V1;
-    g_P     = g_Arena->P;
-    g_PNext = g_Arena->PNext;
-    g_Div   = g_Arena->Div;
-
-    return true;
-}
-
-//---------------------------------
-// Releases the 2 MB huge-page fluid field arena back to the operating system
-void ReleaseFluidArena()
-{
-    if (g_Arena != nullptr)
-    {
-        OsAPI::FreeHugePages(g_Arena, sizeof(FluidFieldArena));
-        g_Arena = nullptr;
-    }
-}
-
 //---------------------------------
 // Executes overlapped 4-way halo exchange, WENO5-Z advection, projection, and energy diagnostics
 void KolmogorovSlabWorker(void* Arg)
 {
+    uint64_t WorkerStartUs = OsAPI::GetMonotonicMicroseconds(); // Monotonic start timestamp for this worker task
+
     WorkerSlabArgs* Slab = static_cast<WorkerSlabArgs*>(Arg); // Per-worker horizontal domain slab bounds and diagnostic outputs
 
-    const TileTopology& Tile = Slab->Tile; // 2D Cartesian tile topology descriptor
+    const TileTopology& Tile = Slab->Tile; // 2D Cartesian tile topology and scale descriptor
 
-    uint32_t LocalSense = 0;            // Per-worker sense-reversing barrier phase flag
-    uint32_t LocalNx    = Tile.LocalNx; // Interior X width of the local rank tile
-    uint32_t LocalNy    = Tile.LocalNy; // Interior Y height of the local rank tile
+    uint32_t LocalSense = 0;                   // Per-worker sense-reversing barrier phase flag
+    uint32_t LocalNx    = Tile.LocalNx;        // Interior X width of the local rank tile
+    uint32_t LocalNy    = Tile.LocalNy;        // Interior Y height of the local rank tile
+    uint32_t Workers    = Tile.WorkersPerRank; // Active intra-rank worker count synchronizing at barriers
+    double   Dx         = Tile.Dx;             // Dynamic physical spatial grid cell spacing
+    double   InvDx      = Tile.InvDx;          // Dynamic reciprocal spatial grid spacing
 
     // 1. Initialize 2D Kolmogorov shear flow using global (x, y) tile coordinates
     for (uint32_t j = Slab->JStart; j < Slab->JEnd; j++) // Grid row or secondary loop iteration index
     {
-        double y = static_cast<double>(Tile.GlobalY0 + (j - kGhost)) * kDx; // Physical Y coordinate
+        double y = static_cast<double>(Tile.GlobalY0 + (j - kGhost)) * Dx; // Physical Y coordinate
 
         for (uint32_t i = kGhost; i < kGhost + LocalNx; i++) // Grid column or primary loop iteration index
         {
-            double x = static_cast<double>(Tile.GlobalX0 + (i - kGhost)) * kDx; // Physical X coordinate
+            double x = static_cast<double>(Tile.GlobalX0 + (i - kGhost)) * Dx; // Physical X coordinate
 
-            uint32_t c = CellIdx(i, j); // Flattened 2D grid cell offset (j * kStrideX + i)
+            uint32_t c = CellIdx(i, j); // Flattened 2D grid cell offset (j * kMaxStrideX + i)
 
             g_U[c] = SinApprox(kForcingWavenum * y) + 0.05 * SinApprox(x);
             g_V[c] = 0.05 * SinApprox(y);
@@ -117,7 +59,7 @@ void KolmogorovSlabWorker(void* Arg)
         WrapLocalPeriodicXRows(LocalNx, Slab->JStart, Slab->JEnd);
     }
 
-    RankBarrierWait(&LocalSense);
+    RankBarrierWait(&LocalSense, Workers);
 
     if (Slab->WorkerId == 0U)
     {
@@ -126,7 +68,7 @@ void KolmogorovSlabWorker(void* Arg)
         CompleteVelocityBoundaryHalos(Tile);
     }
 
-    RankBarrierWait(&LocalSense);
+    RankBarrierWait(&LocalSense, Workers);
 
     // 2D interior core bounds [IntIStart, IntIEnd) x [IntJStart, IntJEnd)
     uint32_t IntJStart = kGhost + kGhost;           // First interior Y row independent of North/South async halo arrival
@@ -142,20 +84,20 @@ void KolmogorovSlabWorker(void* Arg)
     uint32_t MyIntJEnd =
         (Slab->JEnd > IntJEnd) ? IntJEnd : Slab->JEnd; // Clamped ending Y row (exclusive) for this worker deep-interior pass
 
+    uint32_t ReportStride = (Tile.TimeSteps >= 25U) ? (Tile.TimeSteps / 5U) : 0U; // Step interval for Rank 0 live progress logging
+
     // 2. Time-stepping loop with 4-way Compute-Communication Overlap
-    for (uint32_t Step = 0; Step < kTimeSteps; Step++) // Current simulation or iteration step index
+    for (uint32_t Step = 0; Step < Tile.TimeSteps; Step++) // Current simulation or iteration step index
     {
         // Stage A: Worker 0 computes N/S/E/W perimeter frame & posts async 4-way halos
         if (Slab->WorkerId == 0U)
         {
-            // North & South full-width boundary strips
             ComputeAdvectionDiffusionBlock(Tile, kGhost, kGhost + LocalNx, kGhost, IntJStart);
             ComputeAdvectionDiffusionBlock(Tile, kGhost, kGhost + LocalNx, IntJEnd, kGhost + LocalNy);
 
             CommitVelocityBlock(kGhost, kGhost + LocalNx, kGhost, IntJStart);
             CommitVelocityBlock(kGhost, kGhost + LocalNx, IntJEnd, kGhost + LocalNy);
 
-            // West & East vertical boundary strips (when Px > 1)
             if (Tile.Px > 1U && IntJStart < IntJEnd)
             {
                 ComputeAdvectionDiffusionBlock(Tile, kGhost, IntIStart, IntJStart, IntJEnd);
@@ -180,12 +122,13 @@ void KolmogorovSlabWorker(void* Arg)
             ComputeAdvectionDiffusionBlock(Tile, IntIStart, IntIEnd, MyIntJStart, MyIntJEnd);
         }
 
-        RankBarrierWait(&LocalSense);
+        RankBarrierWait(&LocalSense, Workers);
 
         if (MyIntJStart < MyIntJEnd && IntIStart < IntIEnd)
         {
             CommitVelocityBlock(IntIStart, IntIEnd, MyIntJStart, MyIntJEnd);
         }
+
         if (Tile.Px == 1U && MyIntJStart < MyIntJEnd)
         {
             WrapLocalPeriodicXRows(LocalNx, MyIntJStart, MyIntJEnd);
@@ -197,7 +140,7 @@ void KolmogorovSlabWorker(void* Arg)
             CompleteVelocityBoundaryHalos(Tile);
         }
 
-        RankBarrierWait(&LocalSense);
+        RankBarrierWait(&LocalSense, Workers);
 
         SolvePressureAndProject(Tile, Slab->WorkerId, Slab->JStart, Slab->JEnd, &LocalSense);
 
@@ -206,39 +149,57 @@ void KolmogorovSlabWorker(void* Arg)
             WrapLocalPeriodicXRows(LocalNx, Slab->JStart, Slab->JEnd);
         }
 
-        RankBarrierWait(&LocalSense);
+        RankBarrierWait(&LocalSense, Workers);
 
         if (Slab->WorkerId == 0U)
         {
             PostVelocityBoundaryHalos(Tile);
 
             CompleteVelocityBoundaryHalos(Tile);
+
+            uint32_t CompletedStep = Step + 1U; // 1-based completed time step count
+
+            if (Tile.RankId == 0U && ReportStride > 0U && (CompletedStep % ReportStride) == 0U && CompletedStep < Tile.TimeSteps)
+            {
+                uint64_t NowUs = OsAPI::GetMonotonicMicroseconds(); // Current monotonic timestamp for progress report
+
+                ConsoleLogger StepLog; // Line-buffered atomic console logger for Rank 0 progress updates
+
+                StepLog.Initialize();
+                StepLog.WriteText("  [Rank 0 Progress] Step ");
+                StepLog.WriteUInt64(CompletedStep);
+                StepLog.WriteText(" / ");
+                StepLog.WriteUInt64(Tile.TimeSteps);
+                StepLog.WriteText(" | ElapsedMs=");
+                StepLog.WriteUInt64((NowUs > WorkerStartUs) ? ((NowUs - WorkerStartUs) / 1000ULL) : 0ULL);
+                StepLog.WriteText("\r\n");
+            }
         }
 
-        RankBarrierWait(&LocalSense);
+        RankBarrierWait(&LocalSense, Workers);
 
         SchedulerEngine::Safepoint();
     }
 
     // 3. In-situ 2D Tile Kolmogorov Turbulence Diagnostics
-    double KeSum   = 0.0;       // Worker-local kinetic energy integral over assigned rows
-    double EnsSum  = 0.0;       // Worker-local enstrophy integral over assigned rows
-    double CellVol = kDx * kDx; // Physical cell area (kDx * kDx) weighting kinetic energy and enstrophy
+    double KeSum   = 0.0;     // Worker-local kinetic energy integral over assigned rows
+    double EnsSum  = 0.0;     // Worker-local enstrophy integral over assigned rows
+    double CellVol = Dx * Dx; // Physical cell area (Dx * Dx) weighting kinetic energy and enstrophy
 
     for (uint32_t j = Slab->JStart; j < Slab->JEnd; j++) // Grid row or secondary loop iteration index
     {
         for (uint32_t i = kGhost; i < kGhost + LocalNx; i++) // Grid column or primary loop iteration index
         {
-            uint32_t c = CellIdx(i, j); // Flattened 2D grid cell offset (j * kStrideX + i)
+            uint32_t c = CellIdx(i, j); // Flattened 2D grid cell offset (j * kMaxStrideX + i)
 
             double u = g_U[c]; // Horizontal velocity component at cell c
             double v = g_V[c]; // Vertical velocity component at cell c
 
             double dv_dx = (g_V[CellIdx(i + 1, j)] - g_V[CellIdx(i - 1, j)]) *
-                           (0.5 * kInvDx); // 2nd-order central cross-derivative dv/dx for vorticity curl
+                           (0.5 * InvDx); // 2nd-order central cross-derivative dv/dx for vorticity curl
 
             double du_dy = (g_U[CellIdx(i, j + 1)] - g_U[CellIdx(i, j - 1)]) *
-                           (0.5 * kInvDx); // 2nd-order central cross-derivative du/dy for vorticity curl
+                           (0.5 * InvDx); // 2nd-order central cross-derivative du/dy for vorticity curl
 
             double omega = dv_dx - du_dy; // Cell-centered scalar vorticity curl (dv/dx - du/dy)
 
@@ -247,7 +208,10 @@ void KolmogorovSlabWorker(void* Arg)
         }
     }
 
+    uint64_t WorkerEndUs = OsAPI::GetMonotonicMicroseconds(); // Monotonic completion timestamp for this worker task
+
     Slab->OutKe        = KeSum;
     Slab->OutEnstrophy = EnsSum;
+    Slab->OutElapsedUs = (WorkerEndUs > WorkerStartUs) ? (WorkerEndUs - WorkerStartUs) : 0ULL;
 }
 } // namespace Kolmogorov

@@ -14,24 +14,42 @@
 // limitations under the License.
 
 //---------------------------------
-// Architectural Layer: Zero-CRT Unbuffered Console & RDTSC Telemetry Formatter
-// Purpose: Formats integers, strings, and per-worker nanosecond switch/steal metrics directly to stdout.
+// Architectural Layer: Zero-CRT Line-Buffered Console & RDTSC Telemetry Formatter
+// Purpose: Buffers each line into a single atomic WriteStdOut syscall so multi-thread/multi-process logs never interleave.
 
 #ifndef CONSOLE_LOGGER_HPP
 #define CONSOLE_LOGGER_HPP
 
 #include "NumaCluster.hpp"
 
-// Freestanding unbuffered console formatter writing text and RDTSC telemetry to stdout
+// Freestanding line-buffered console formatter writing atomic lines and RDTSC telemetry to stdout
 class ConsoleLogger
 {
-public:
-    //---------------------------------
-    // Initializes subsystem state, queues, ring slots, or OS handles prior to execution
-    void Initialize() {}
+private:
+    char     LineBuffer[512]; // Per-logger line buffer flushed in one atomic WriteStdOut call at newline
+    uint32_t LineCursor;      // Current write offset inside LineBuffer
 
     //---------------------------------
-    // Writes a null-terminated ASCII/UTF-8 string directly to stdout without heap allocation
+    // Flushes buffered bytes in LineBuffer to stdout in a single OS write syscall
+    void FlushLine()
+    {
+        if (this->LineCursor > 0U)
+        {
+            OsAPI::WriteStdOut(this->LineBuffer, this->LineCursor);
+            this->LineCursor = 0U;
+        }
+    }
+
+public:
+    //---------------------------------
+    // Initializes line buffer cursor prior to console output
+    void Initialize()
+    {
+        this->LineCursor = 0U;
+    }
+
+    //---------------------------------
+    // Appends text to LineBuffer and flushes atomically whenever '\n' is written
     void WriteText(const char* Text)
     {
         if (Text == nullptr)
@@ -39,18 +57,26 @@ public:
             return;
         }
 
-        uint32_t Length = 0; // String or buffer byte length
-
-        while (Text[Length] != '\0')
+        for (uint32_t i = 0; Text[i] != '\0'; i++) // Character scan index inside Text
         {
-            Length++;
-        }
+            if (this->LineCursor + 1U >= sizeof(this->LineBuffer))
+            {
+                this->FlushLine();
+            }
 
-        OsAPI::WriteStdOut(Text, Length);
+            char Ch = Text[i]; // Current character appended to LineBuffer
+
+            this->LineBuffer[this->LineCursor++] = Ch;
+
+            if (Ch == '\n')
+            {
+                this->FlushLine();
+            }
+        }
     }
 
     //---------------------------------
-    // Formats an unsigned 64-bit integer in decimal and writes it directly to stdout
+    // Formats an unsigned 64-bit integer in decimal and appends it to LineBuffer
     void WriteUInt64(uint64_t Value)
     {
         char     Buffer[24]; // Stack buffer holding formatted decimal digits for WriteUInt64
@@ -101,7 +127,6 @@ public:
             if (NodeEngine != nullptr)
             {
                 for (uint32_t WIdx = 0; WIdx < NodeEngine->GetWorkerCount();
-
                      WIdx++) // Zero-based worker thread index iterated on NodeEngine
                 {
                     uint64_t AvgSwitchNs = 0; // Calibrated average context-switch latency in nanoseconds

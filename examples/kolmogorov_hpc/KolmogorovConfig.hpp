@@ -15,7 +15,7 @@
 
 //---------------------------------
 // Architectural Layer: Distributed 2D Cartesian Kolmogorov Turbulence Constants
-// Purpose: Defines 64-byte cache-line-padded 2D tile strides, WENO5-Z stencil constants, and two-level Poisson sweep counts.
+// Purpose: Defines 64-byte cache-line-padded 2D tile strides, WENO5-Z stencil constants, and scale-time estimation formulas.
 
 #ifndef KOLMOGOROV_CONFIG_HPP
 #define KOLMOGOROV_CONFIG_HPP
@@ -28,37 +28,46 @@ namespace Kolmogorov
 // 2D Cartesian Torus Topology & Global Domain Dimensions
 constexpr uint32_t kDefaultRanks    = 2;    // Default rank count (2) when launched standalone without --ranks
 constexpr uint32_t kMaxClusterRanks = 1024; // Maximum supported distributed cluster rank count (1024)
-constexpr uint32_t kGlobalNx        = 256;  // Global Kolmogorov turbulence grid width in cells (256)
-constexpr uint32_t kGlobalNy        = 256;  // Global Kolmogorov turbulence grid height in cells (256)
-constexpr uint32_t kMaxTileDim      = 256;  // Maximum local tile width/height (1..1024 ranks)
+constexpr uint32_t kGlobalNx        = 256;  // Default global Kolmogorov turbulence grid width in cells (256)
+constexpr uint32_t kGlobalNy        = 256;  // Default global Kolmogorov turbulence grid height in cells (256)
+constexpr uint32_t kMaxTileDim      = 2048; // Maximum local tile width/height (supports 1..1024 ranks up to 64k grids)
 constexpr uint32_t kGhost           = 3;    // 3-cell halo apron required by 5th-order WENO5-Z
 
 // Pad kMaxStrideX to a multiple of 8 doubles (64 bytes) for aligned SIMD loads/stores
 constexpr uint32_t kRawMaxStrideX = kMaxTileDim + (2U * kGhost); // Unaligned local tile stride (kMaxTileDim + 2 * kGhost)
-constexpr uint32_t kMaxStrideX    = (kRawMaxStrideX + 7U) & ~7U; // 264 doubles = 2112 bytes
+constexpr uint32_t kMaxStrideX    = (kRawMaxStrideX + 7U) & ~7U; // 2056 doubles = 16448 bytes (64-byte aligned)
 constexpr uint32_t kMaxStrideY    = kMaxTileDim + (2U * kGhost); // Padded local tile Y stride (kMaxTileDim + 2 * kGhost)
 constexpr uint32_t kMaxLocalCells = kMaxStrideX * kMaxStrideY;   // Maximum padded local tile cell capacity including 3-cell ghost apron
 
 //---------------------------------
 // Intra-Rank Parallelism, Time Integration, & Multi-Port Torus Mesh
-constexpr uint32_t kWorkersPerRank     = 2;     // Number of intra-rank slab worker tasks spawned per rank (2)
-constexpr uint32_t kTimeSteps          = 12;    // Number of explicit Navier-Stokes time steps simulated per run (12)
-constexpr uint32_t kOuterPressureSyncs = 2;     // Outer Pressure-Poisson halo synchronization rounds per time step (2)
-constexpr uint32_t kInnerLocalSweeps   = 8;     // Inner Red-Black Gauss-Seidel relaxation sweeps per halo sync (8)
-constexpr uint16_t kBaseNorthSouthPort = 39000; // South listen = 39000 + RankId
-constexpr uint16_t kBaseEastWestPort   = 41000; // West listen  = 41000 + RankId
-constexpr uint16_t kBaseReductionPort  = 43000; // Tree listen  = 43000 + RankId
+//
+// Expected Wall-Clock Computation Time Reference (Parametrized by Scale):
+//   TotalCellSteps = GlobalNx * GlobalNy * TimeSteps
+//   Each cell-step executes ~300 FLOPs (2x WENO5-Z convection + 4th-order Laplacian + 16 Poisson sweeps + projection).
+//   On modern x86-64 vCPUs (including Hyper-Threading), effective throughput R_core ~= 3.0e8 cell-steps/sec/worker.
+//   ExpectedTimeSec ~= (GlobalNx * GlobalNy * TimeSteps) / (RankCount * WorkersPerRank * 3.0e8)
+//
+//   Scale Presets:
+//     1) Local CI Self-Test (1x2, 2 workers/rank):  --nx=256   --ny=256   --steps=12     -> ~7.86e5  cell-steps (< 0.05 s)
+//     2) 15-VM Azure Cluster (3x5, 4 vCPU+HT/VM):   --nx=1920  --ny=1920  --steps=45000  -> ~1.66e11 cell-steps (~900 s / 15 min)
+//     3) 1000-VM Cluster (25x40, 4 vCPU+HT/VM):     --nx=16000 --ny=16000 --steps=43000  -> ~1.10e13 cell-steps (~900 s / 15 min)
+constexpr uint32_t kDefaultWorkersPerRank = 2;     // Default intra-rank worker count when --workers is omitted in self-test
+constexpr uint32_t kMaxWorkersPerRank     = 64;    // Maximum intra-rank worker tasks (cores + HT threads) supported per node
+constexpr uint32_t kTimeSteps             = 12;    // Default explicit Navier-Stokes time steps simulated when --steps is omitted
+constexpr uint32_t kOuterPressureSyncs    = 2;     // Outer Pressure-Poisson halo synchronization rounds per time step (2)
+constexpr uint32_t kInnerLocalSweeps      = 8;     // Inner Red-Black Gauss-Seidel relaxation sweeps per halo sync (8)
+constexpr uint16_t kBaseNorthSouthPort    = 51000; // South listen = 51000 + RankId
+constexpr uint16_t kBaseEastWestPort      = 53000; // West listen  = 53000 + RankId
+constexpr uint16_t kBaseReductionPort     = 55000; // Tree listen  = 55000 + RankId
 
 //---------------------------------
 // Physical Constants for 2D Periodic Kolmogorov Flow (Re = 500, wavenumber kf = 4)
-constexpr double kTwoPi            = 6.28318530717958647692;                  // 2*pi periodic domain length constant in double precision
-constexpr double kDx               = kTwoPi / static_cast<double>(kGlobalNx); // Uniform physical spatial grid cell spacing
-constexpr double kInvDx            = 1.0 / kDx;         // Reciprocal spatial grid spacing (1 / kDx) for finite differences
-constexpr double kInvDx2           = 1.0 / (kDx * kDx); // Reciprocal squared spatial grid cell spacing (1 / Dx^2)
-constexpr double kForcingWavenum   = 4.0;               // Kolmogorov sinusoidal forcing wavenumber (n = 4)
-constexpr double kForcingAmplitude = 0.5;               // Kolmogorov sinusoidal body forcing amplitude (0.5)
-constexpr double kViscosity        = 0.002;             // Kinematic fluid viscosity coefficient nu (0.002)
-constexpr double kDt               = 0.001;             // Explicit CFL-stable time step size dt (0.001)
+constexpr double kTwoPi            = 6.28318530717958647692; // 2*pi periodic domain length constant in double precision
+constexpr double kForcingWavenum   = 4.0;                    // Kolmogorov sinusoidal forcing wavenumber (n = 4)
+constexpr double kForcingAmplitude = 0.5;                    // Kolmogorov sinusoidal body forcing amplitude (0.5)
+constexpr double kViscosity        = 0.002;                  // Kinematic fluid viscosity coefficient nu (0.002)
+constexpr double kDt               = 0.001;                  // Explicit CFL-stable time step size dt (0.001)
 
 //---------------------------------
 // Computes double-precision absolute value using compiler built-ins without libm
@@ -73,8 +82,6 @@ inline uint32_t CellIdx(uint32_t i, uint32_t j)
 {
     return (j * kMaxStrideX) + i;
 }
-
-// Freestanding 9th-order Taylor-Horner sin(x) approximation for Zero-CRT builds
 
 //---------------------------------
 // Evaluates a 9th-order Taylor-Horner sine approximation for freestanding Zero-CRT builds
