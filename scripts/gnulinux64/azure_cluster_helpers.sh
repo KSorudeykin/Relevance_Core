@@ -50,7 +50,7 @@ provision_azure_cluster() {
         for pid in "${pids[@]}"; do
             wait "$pid"
         done
-        echo "  Provisioned VMs ${batch_start} .. $(( batch_end - 1 )) / $(( rank_count - 1 ))"
+        echo "  Provisioned VMs $(( batch_start + 1 )) .. ${batch_end} / ${rank_count}"
     done
 }
 

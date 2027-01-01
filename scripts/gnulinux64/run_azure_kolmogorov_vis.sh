@@ -78,11 +78,22 @@ for (( r=0; r<RANK_COUNT; r++ )); do
     BUILD_PIDS+=($!)
 done
 
+BUILD_FAIL=0
 for (( r=0; r<RANK_COUNT; r++ )); do
-    wait "${BUILD_PIDS[$r]}"
+    if ! wait "${BUILD_PIDS[$r]}"; then
+        echo "--- FAILED NODE: hpc-rank-${r} (${PUB_IPS[$r]}) ---" >&2
+        cat "${LOG_DIR}/compile_rank_${r}.log" >&2
+        ((BUILD_FAIL++))
+    fi
 done
 
-echo "[Stage 3/5] Running ${PX}x${PY} Kolmogorov simulation with --viz-stride=${STRIDE}..."
+if (( BUILD_FAIL > 0 )); then
+    echo "ABORTING CLUSTER RUN: ${BUILD_FAIL} / ${RANK_COUNT} node(s) failed compilation." >&2
+    exit 1
+fi
+echo "  Compilation Gate PASSED: All ${RANK_COUNT} / ${RANK_COUNT} nodes built kolmogorov_hpc cleanly."
+
+echo "[Stage 3/5] Running ${PX}x${PY} (${RANK_COUNT}-Rank) Kolmogorov Simulation (${NX}x${NY}, Steps=${STEPS}, VizStride=${STRIDE})..."
 RUN_PIDS=()
 for (( r=0; r<RANK_COUNT; r++ )); do
     TX=$(( r % PX ))
@@ -91,24 +102,31 @@ for (( r=0; r<RANK_COUNT; r++ )); do
     EAST_IDX=$(( TY * PX + ((TX + 1) % PX) ))
     PARENT_IDX=$(( r & (r - 1) ))
 
-    REMOTE_RUN="mkdir -p ~/viz_tiles && stdbuf -oL -eL ~/Relevance_Core/build/linux/examples/kolmogorov_hpc --rank=${r} --ranks=${RANK_COUNT} --px=${PX} --py=${PY} --nx=${NX} --ny=${NY} --steps=${STEPS} --viz-dir=/home/${ADMIN_USER}/viz_tiles --viz-stride=${STRIDE} --workers=0 --north-ip=${PRIV_IPS[$NORTH_IDX]} --east-ip=${PRIV_IPS[$EAST_IDX]} --parent-ip=${PRIV_IPS[$PARENT_IDX]}"
+    REMOTE_RUN="mkdir -p /home/${ADMIN_USER}/viz_tiles && stdbuf -oL -eL ~/Relevance_Core/build/linux/examples/kolmogorov_hpc --rank=${r} --ranks=${RANK_COUNT} --px=${PX} --py=${PY} --nx=${NX} --ny=${NY} --steps=${STEPS} --viz-dir=/home/${ADMIN_USER}/viz_tiles --viz-stride=${STRIDE} --workers=0 --north-ip=${PRIV_IPS[$NORTH_IDX]} --east-ip=${PRIV_IPS[$EAST_IDX]} --parent-ip=${PRIV_IPS[$PARENT_IDX]}"
     ssh "${SSH_OPTS[@]}" "${ADMIN_USER}@${PUB_IPS[$r]}" "$REMOTE_RUN" >"${LOG_DIR}/run_rank_${r}.log" 2>&1 &
     RUN_PIDS+=($!)
 done
 
+RUN_FAIL=0
 for (( r=0; r<RANK_COUNT; r++ )); do
-    wait "${RUN_PIDS[$r]}"
+    if ! wait "${RUN_PIDS[$r]}"; then
+        ((RUN_FAIL++))
+    fi
 done
 
-echo "[Stage 4/5] Collecting binary tile snapshots from all ${RANK_COUNT} Azure nodes via parallel SCP..."
-SCP_PIDS=()
-for (( r=0; r<RANK_COUNT; r++ )); do
-    scp "${SSH_OPTS[@]}" "${ADMIN_USER}@${PUB_IPS[$r]}:~/viz_tiles/tile_r${r}_s*.bin" "${TILES_DIR}/" >/dev/null 2>&1 &
-    SCP_PIDS+=($!)
-done
+if (( RUN_FAIL > 0 )); then
+    echo "ABORTING: ${RUN_FAIL} / ${RANK_COUNT} rank(s) failed during simulation." >&2
+    exit 1
+fi
 
+echo "[Stage 4/5] Collecting binary tile snapshots from all ${RANK_COUNT} Azure nodes..."
 for (( r=0; r<RANK_COUNT; r++ )); do
-    wait "${SCP_PIDS[$r]}"
+    NODE_TMP="${TILES_DIR}/node_${r}"
+    mkdir -p "$NODE_TMP"
+    scp -r "${SSH_OPTS[@]}" "${ADMIN_USER}@${PUB_IPS[$r]}:/home/${ADMIN_USER}/viz_tiles" "$NODE_TMP" >/dev/null 2>&1
+    find "$NODE_TMP" -type f -name "tile_r*_s*.bin" -exec mv -f {} "${TILES_DIR}/" \;
+    rm -rf "$NODE_TMP"
+    echo "  Downloaded Rank $(( r + 1 )) / ${RANK_COUNT}"
 done
 
 echo "[Stage 5/5] Stitching global frames & rendering C++20 visualizations (Mode=${MODE})..."
@@ -131,8 +149,3 @@ if command -v ffmpeg >/dev/null 2>&1; then
 fi
 
 echo "VERDICT: FLYING SHIT - Multi-node Azure visualizations rendered to ${VIZ_OUT}"
-
-How to Run the Multi-Node Visualization Test
-
-• Windows (small 4-VM cluster, all 4 visualizations + animated GIFs):powershell
-.\scripts\win64\run_azure_kolmogorov_viz.ps1 -Preset small -Mode all

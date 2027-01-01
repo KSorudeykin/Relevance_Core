@@ -82,6 +82,13 @@
             "problemMatcher": "$gcc"
         },
         {
+            "label": "Build Example: KolmogorovViz",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\build.ps1 -Config kolmogorov-viz",
+            "group": "build",
+            "problemMatcher": "$gcc"
+        },
+        {
             "label": "Run Tests: Unit",
             "type": "shell",
             "command": ".\\scripts\\win64\\build.ps1 -Config unit -Run",
@@ -200,6 +207,20 @@
             "label": "Run Azure Cluster: Large (1000 VMs)",
             "type": "shell",
             "command": ".\\scripts\\win64\\azure_cluster_launch.ps1 -Preset large",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Azure Visualization: Small (All 4 Modes)",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\run_azure_kolmogorov_viz.ps1 -Preset small -Mode all",
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
+            "label": "Run Azure Visualization: Medium (All 4 Modes)",
+            "type": "shell",
+            "command": ".\\scripts\\win64\\run_azure_kolmogorov_viz.ps1 -Preset medium -Mode all",
             "group": "test",
             "problemMatcher": []
         },

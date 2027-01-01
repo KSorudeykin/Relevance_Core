@@ -31,7 +31,7 @@ param(
     [string]$VmSize = "Standard_D4s_v5",
     [string]$AdminUser = "azureuser",
     [string]$SshKeyPath = "$env:USERPROFILE\.ssh\id_rsa.pub",
-    [string]$RepoUrl = ("https://github.com/KSorudeykin/Relevance_Core"),
+    [string]$RepoUrl = "https://github.com/KSorudeykin/Relevance_Core",
     [string]$Branch = "main",
     [int]$ProvisionBatchSize = 25,
     [switch]$KeepResources

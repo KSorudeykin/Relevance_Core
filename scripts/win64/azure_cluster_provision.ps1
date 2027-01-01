@@ -13,6 +13,79 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+$script:StatusBarActive = $false
+$script:LastStatusPct   = 0
+$script:LastStatusMsg   = ""
+
+function Initialize-BottomStatusBar {
+    $esc = [char]27
+    $h   = $Host.UI.RawUI.WindowSize.Height
+    if ($h -ge 6) {
+        $script:StatusBarActive = $true
+        # Reserve bottom row (row H) and scroll all output inside rows 1 .. H-1
+        [Console]::Write("`n${esc}[1;$($h - 1)r${esc}[$($h - 1);1H")
+    }
+}
+
+function Write-BottomStatusBar {
+    param(
+        [int]$Percent,
+        [string]$Message
+    )
+
+    $script:LastStatusPct = $Percent
+    $script:LastStatusMsg = $Message
+
+    if (-not $script:StatusBarActive) {
+        return
+    }
+
+    $esc     = [char]27
+    $w       = [math]::Max(40, $Host.UI.RawUI.WindowSize.Width)
+    $h       = $Host.UI.RawUI.WindowSize.Height
+    $clamped = [math]::Max(0, [math]::Min(100, $Percent))
+    $barLen  = 24
+    $filled  = [math]::Floor(($clamped * $barLen) / 100)
+    $empty   = $barLen - $filled
+
+    $fillStr  = ("#" * $filled)
+    $emptyStr = ("-" * $empty)
+    $prefix   = " Azure HPC ["
+    $suffix   = ("] {0,3}% | {1}" -f $clamped, $Message)
+    $usedLen  = $prefix.Length + $barLen + $suffix.Length
+    $padRight = if ($w -gt $usedLen) { " " * ($w - $usedLen) } else { "" }
+
+    # Save cursor, pin scroll region 1..H-1, jump to bottom row H, paint colored bar, restore cursor
+    $ansi = "${esc}7${esc}[1;$($h - 1)r${esc}[${h};1H" +
+            "${esc}[44;97m${prefix}" +
+            "${esc}[44;92m${fillStr}" +
+            "${esc}[44;36m${emptyStr}" +
+            "${esc}[44;97m${suffix}${padRight}${esc}[0m${esc}8"
+    [Console]::Write($ansi)
+}
+
+function Write-LogLine {
+    param(
+        [string]$Text,
+        [ConsoleColor]$Color = [ConsoleColor]::Gray
+    )
+
+    Write-Host $Text -ForegroundColor $Color
+    if ($script:StatusBarActive) {
+        Write-BottomStatusBar -Percent $script:LastStatusPct -Message $script:LastStatusMsg
+    }
+}
+
+function Reset-BottomStatusBar {
+    if ($script:StatusBarActive) {
+        $esc = [char]27
+        $h   = $Host.UI.RawUI.WindowSize.Height
+        # Reset full scroll region, clear bottom bar row, and place cursor cleanly at bottom
+        [Console]::Write("${esc}[r${esc}[${h};1H${esc}[2K")
+        $script:StatusBarActive = $false
+    }
+}
+
 function New-AzureHpcClusterNodes {
     param(
         [string]$ResourceGroup,
@@ -28,7 +101,8 @@ function New-AzureHpcClusterNodes {
     $subnetName = "subnet-hpc"
     $nsgName    = "nsg-relevance-hpc"
 
-    Write-Host "`n[Stage 1/4] Provisioning Azure network & $RankCount VMs ($VmSize in $Location)..." -ForegroundColor Cyan
+    Write-LogLine "`n[Stage 1] Provisioning Azure network & $RankCount VMs ($VmSize in $Location)..." Cyan
+    Write-BottomStatusBar -Percent 5 -Message "[Stage 1] Creating Resource Group, VNet, & NSG..."
 
     az group create --name $ResourceGroup --location $Location --output none
     if ($LASTEXITCODE -ne 0) { throw "Failed to create Resource Group '$ResourceGroup'." }
@@ -80,7 +154,10 @@ function New-AzureHpcClusterNodes {
                 throw "VM provisioning failed for $($res.VmName): $($res.Output)"
             }
         }
-        Write-Host "  Provisioned VMs $batchStart .. $($batchEnd - 1) / $($RankCount - 1)"
+
+        $pct = [math]::Min(25, [math]::Round(($batchEnd / $RankCount) * 25))
+        Write-LogLine "  Provisioned VMs $($batchStart + 1) .. $batchEnd / $RankCount"
+        Write-BottomStatusBar -Percent $pct -Message "[Stage 1] Provisioned VMs $($batchStart + 1) .. $batchEnd / $RankCount"
     }
 
     $privateIps = New-Object string[] $RankCount
@@ -121,6 +198,7 @@ function Remove-AzureHpcClusterResources {
         [switch]$KeepResources
     )
 
+    Reset-BottomStatusBar
     if (-not $KeepResources) {
         Write-Host "`n[Cleanup] Triggering async deletion of Resource Group '$ResourceGroup'..." -ForegroundColor Cyan
         az group delete --name $ResourceGroup --yes --no-wait --output none

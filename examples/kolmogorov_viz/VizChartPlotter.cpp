@@ -15,7 +15,7 @@
 
 //---------------------------------
 // Architectural Layer: Time-Series & Multi-Node Scaling Chart Renderer
-// Purpose: Plots Global Kinetic Energy & Enstrophy evolution alongside per-rank wall-clock execution balance.
+// Purpose: Renders animated GIF89a & final BMP charts of Kinetic Energy, Enstrophy, and per-rank wall-clock balance.
 
 #include "VizRender.hpp"
 
@@ -64,7 +64,6 @@ void DrawLine(std::vector<KolmogorovViz::RgbColor>* Canvas, uint32_t W, uint32_t
     }
 }
 
-
 //---------------------------------
 // Fills an axis-aligned rectangle onto a 2D RGB canvas
 void FillRect(std::vector<KolmogorovViz::RgbColor>* Canvas, uint32_t W, uint32_t H, uint32_t X0, uint32_t Y0, uint32_t Rw, uint32_t Rh,
@@ -83,82 +82,88 @@ void FillRect(std::vector<KolmogorovViz::RgbColor>* Canvas, uint32_t W, uint32_t
 namespace KolmogorovViz
 {
 //---------------------------------
-// 4. Renders Time-Series (Kinetic Energy + Enstrophy vs Step) & Per-Node Scaling Balance Chart
+// 4. Renders Animated & Final Time-Series (KE + Enstrophy) & Per-Node Scaling Balance Charts
 void RenderScalingCharts(const std::vector<GlobalFrame>& Frames, const VizCliConfig& Cfg)
 {
     constexpr uint32_t W = 960U; // Chart canvas width in pixels
     constexpr uint32_t H = 540U; // Chart canvas height in pixels
 
-    std::vector<RgbColor> Canvas(static_cast<size_t>(W) * H, {18, 22, 30}); // Dark slate chart background
+    double   MaxKe     = 1e-9; // Peak Global Kinetic Energy across all frames
+    double   MaxEns    = 1e-9; // Peak Global Enstrophy across all frames
+    uint64_t MaxRankUs = 1ULL; // Peak per-rank elapsed microseconds at final frame
+
+    for (const auto& F : Frames)
+    {
+        MaxKe  = std::max(MaxKe, F.GlobalKe);
+        MaxEns = std::max(MaxEns, F.GlobalEnstrophy);
+
+        for (uint64_t us : F.RankElapsedUs)
+        {
+            MaxRankUs = std::max(MaxRankUs, us);
+        }
+    }
 
     uint32_t Lx0 = 50U;  // Left plot X origin
     uint32_t Ly0 = 40U;  // Left plot Y top
     uint32_t Lw  = 410U; // Left plot width
     uint32_t Lh  = 450U; // Left plot height
 
-    FillRect(&Canvas, W, H, Lx0, Ly0, Lw, Lh, {28, 34, 46});
-
-    double MaxKe  = 1e-9; // Peak Global Kinetic Energy across frames
-    double MaxEns = 1e-9; // Peak Global Enstrophy across frames
-
-    for (const auto& F : Frames)
-    {
-        MaxKe  = std::max(MaxKe, F.GlobalKe);
-        MaxEns = std::max(MaxEns, F.GlobalEnstrophy);
-    }
-
-    if (Frames.size() >= 2ULL)
-    {
-        for (size_t k = 1; k < Frames.size(); k++)
-        {
-            int32_t x0 = static_cast<int32_t>(Lx0 + ((k - 1ULL) * (Lw - 20U)) / (Frames.size() - 1ULL) + 10U);
-            int32_t x1 = static_cast<int32_t>(Lx0 + (k * (Lw - 20U)) / (Frames.size() - 1ULL) + 10U);
-
-            int32_t keY0 = static_cast<int32_t>(Ly0 + Lh - 15U - (Frames[k - 1ULL].GlobalKe / MaxKe) * (Lh - 30U));
-            int32_t keY1 = static_cast<int32_t>(Ly0 + Lh - 15U - (Frames[k].GlobalKe / MaxKe) * (Lh - 30U));
-
-            int32_t enY0 = static_cast<int32_t>(Ly0 + Lh - 15U - (Frames[k - 1ULL].GlobalEnstrophy / MaxEns) * (Lh - 30U));
-            int32_t enY1 = static_cast<int32_t>(Ly0 + Lh - 15U - (Frames[k].GlobalEnstrophy / MaxEns) * (Lh - 30U));
-
-            DrawLine(&Canvas, W, H, x0, keY0, x1, keY1, {56, 189, 248});
-            DrawLine(&Canvas, W, H, x0, enY0, x1, enY1, {250, 204, 21});
-        }
-    }
-
     uint32_t Rx0 = 500U; // Right plot X origin
     uint32_t Ry0 = 40U;  // Right plot Y top
     uint32_t Rw  = 410U; // Right plot width
     uint32_t Rh  = 450U; // Right plot height
 
-    FillRect(&Canvas, W, H, Rx0, Ry0, Rw, Rh, {28, 34, 46});
+    std::vector<std::vector<RgbColor>> AnimFrames; // Sequence of progressive chart frames
 
-    const std::vector<uint64_t>& RankTimes = Frames.back().RankElapsedUs; // Final elapsed time per Azure rank
-
-    uint64_t MaxRankUs = 1ULL; // Maximum elapsed microseconds across all ranks
-
-    for (uint64_t us : RankTimes)
+    for (size_t EndIdx = 0; EndIdx < Frames.size(); EndIdx++)
     {
-        MaxRankUs = std::max(MaxRankUs, us);
-    }
+        std::vector<RgbColor> Canvas(static_cast<size_t>(W) * H, {18, 22, 30}); // Dark slate chart background
 
-    uint32_t NumRanks = static_cast<uint32_t>(RankTimes.size()); // Total rank bars drawn
+        FillRect(&Canvas, W, H, Lx0, Ly0, Lw, Lh, {28, 34, 46});
+        FillRect(&Canvas, W, H, Rx0, Ry0, Rw, Rh, {28, 34, 46});
 
-    if (NumRanks > 0U)
-    {
-        uint32_t SlotW = std::max(4U, (Rw - 20U) / NumRanks); // Horizontal width per rank bar
-
-        for (uint32_t r = 0; r < NumRanks; r++)
+        if (Frames.size() >= 2ULL)
         {
-            uint32_t barH = static_cast<uint32_t>((static_cast<double>(RankTimes[r]) / MaxRankUs) * (Rh - 30U)); // Bar height in px
-            uint32_t bx   = Rx0 + 10U + (r * SlotW);                                                              // Bar X left
-            uint32_t by   = Ry0 + Rh - 15U - barH;                                                                // Bar Y top
+            for (size_t k = 1; k <= EndIdx; k++)
+            {
+                int32_t x0 = static_cast<int32_t>(Lx0 + ((k - 1ULL) * (Lw - 20U)) / (Frames.size() - 1ULL) + 10U);
+                int32_t x1 = static_cast<int32_t>(Lx0 + (k * (Lw - 20U)) / (Frames.size() - 1ULL) + 10U);
 
-            FillRect(&Canvas, W, H, bx, by, std::max(2U, SlotW - 2U), barH, {52, 211, 153});
+                int32_t keY0 = static_cast<int32_t>(Ly0 + Lh - 15U - (Frames[k - 1ULL].GlobalKe / MaxKe) * (Lh - 30U));
+                int32_t keY1 = static_cast<int32_t>(Ly0 + Lh - 15U - (Frames[k].GlobalKe / MaxKe) * (Lh - 30U));
+
+                int32_t enY0 = static_cast<int32_t>(Ly0 + Lh - 15U - (Frames[k - 1ULL].GlobalEnstrophy / MaxEns) * (Lh - 30U));
+                int32_t enY1 = static_cast<int32_t>(Ly0 + Lh - 15U - (Frames[k].GlobalEnstrophy / MaxEns) * (Lh - 30U));
+
+                DrawLine(&Canvas, W, H, x0, keY0, x1, keY1, {56, 189, 248});
+                DrawLine(&Canvas, W, H, x0, enY0, x1, enY1, {250, 204, 21});
+            }
         }
+
+        const std::vector<uint64_t>& RankTimes = Frames[EndIdx].RankElapsedUs; // Elapsed time per rank at frame EndIdx
+
+        uint32_t NumRanks = static_cast<uint32_t>(RankTimes.size()); // Total rank bars drawn
+
+        if (NumRanks > 0U)
+        {
+            uint32_t SlotW = std::max(4U, (Rw - 20U) / NumRanks); // Horizontal width per rank bar
+
+            for (uint32_t r = 0; r < NumRanks; r++)
+            {
+                uint32_t barH = static_cast<uint32_t>((static_cast<double>(RankTimes[r]) / MaxRankUs) * (Rh - 30U)); // Bar height
+                uint32_t bx   = Rx0 + 10U + (r * SlotW);                                                              // Bar X left
+                uint32_t by   = Ry0 + Rh - 15U - barH;                                                                // Bar Y top
+
+                FillRect(&Canvas, W, H, bx, by, std::max(2U, SlotW - 2U), barH, {52, 211, 153});
+            }
+        }
+
+        AnimFrames.push_back(std::move(Canvas));
     }
 
-    WriteBmp24(Cfg.OutDir + "/scaling_charts.bmp", W, H, Canvas);
+    WriteBmp24(Cfg.OutDir + "/scaling_charts_final.bmp", W, H, AnimFrames.back());
+    WriteAnimatedGif89a(Cfg.OutDir + "/scaling_charts.gif", W, H, AnimFrames, static_cast<uint16_t>(Cfg.DelayCs));
 
-    std::cout << "[VizPlotter] Rendered scaling_charts.bmp (" << W << "x" << H << ")\n";
+    std::cout << "[VizPlotter] Rendered scaling_charts_final.bmp & scaling_charts.gif (" << W << "x" << H << ")\n";
 }
 } // namespace KolmogorovViz
